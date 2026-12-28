@@ -1,0 +1,53 @@
+name: Rust for Whatbox
+
+on:
+  push:
+    branches: [main, codex/youstream-rust-whatbox]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install build dependencies on the runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy --target x86_64-unknown-linux-musl
+          rustup default stable
+          npm ci
+      - name: Check both runtimes
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --release --all-targets -- -D warnings
+          cargo clippy --locked --release --all-targets --features loopback-fixtures -- -D warnings
+          cargo test --locked --release
+          npm run test:coverage -- --runInBand
+      - name: Test the static build with synthetic providers and Node profiles
+        run: |
+          cargo build --locked --release --target x86_64-unknown-linux-musl --features loopback-fixtures
+          cp target/x86_64-unknown-linux-musl/release/youstream target/release/youstream-fixtures
+          node --test scripts/verify-rust.mjs
+          TRIALS=1 REQUESTS=8 node scripts/bench-rust.mjs
+      - name: Build and verify the production binary
+        run: |
+          cargo build --locked --release --target x86_64-unknown-linux-musl
+          sh scripts/package-rust.sh
+          node --test scripts/smoke-rust.mjs
+      - uses: actions/upload-artifact@v6
+        with:
+          name: youstream-linux-x86_64
+          path: target/dist/youstream-linux-x86_64.tar.gz*
+          if-no-files-found: error
