@@ -1,7 +1,7 @@
 //! Coalesce misses before looking on disk or contacting a provider. Memory
 //! holds fresh values only. SQLite can supply a bounded fallback on outages.
 use crate::{
-    db::{Db, derive, digest, now, open, seal},
+    db::{Db, derive, digest, now, open},
     settings::Settings,
 };
 use anyhow::Result;
@@ -19,7 +19,14 @@ use std::{
 
 pub const DAY: u64 = 86400;
 pub const NAMES: &[&str] = &[
-    "metadata", "search", "browse", "video", "channel", "cooldown", "dislikes",
+    "metadata",
+    "search",
+    "browse",
+    "video",
+    "channel",
+    "cooldown",
+    "dislikes",
+    "responses",
 ];
 pub type Upstream<T> = std::result::Result<T, &'static str>;
 
@@ -28,7 +35,7 @@ pub struct Entry {
     pub data: Arc<Value>,
     pub stale: Option<&'static str>,
     pub until: i64,
-    size: u32,
+    pub(crate) size: u32,
 }
 
 pub trait Timed {
@@ -55,7 +62,9 @@ impl<K, V: Timed> Expiry<K, V> for Expires {
     }
 }
 pub struct Store {
-    mem: Cache<String, Entry>,
+    // Epochs isolate in-flight Moka loads across a clear. Disk keys stay stable.
+    mem: Cache<(u64, String), Entry>,
+    clearing: tokio::sync::RwLock<()>,
     db: Db,
     key: [u8; 32],
     budget: u64,
@@ -63,8 +72,8 @@ pub struct Store {
     pub hits: AtomicU64,
     pub loads: AtomicU64,
     pub fallbacks: AtomicU64,
-    writes: AtomicU64,
-    generation: AtomicU64,
+    pub writer: crate::writer::Writer,
+    pub generation: AtomicU64,
 }
 fn read_entry(data: Vec<u8>, until: i64) -> Result<Entry> {
     let size = data.len() as u32;
@@ -79,10 +88,17 @@ impl Store {
     pub fn new(db: Db, s: &Settings) -> Self {
         Self {
             mem: Cache::builder()
-                .weigher(|_: &String, v: &Entry| v.size.saturating_mul(3).saturating_add(256))
+                .weigher(|_: &(u64, String), v: &Entry| {
+                    v.size.saturating_mul(3).saturating_add(256)
+                })
                 .max_capacity(s.memory)
                 .expire_after(Expires)
                 .build(),
+            writer: crate::writer::Writer::spawn(
+                db.clone(),
+                derive(&s.secret, b"cache", "cache", "v1"),
+                s.disk,
+            ),
             db,
             key: derive(&s.secret, b"cache", "cache", "v1"),
             budget: s.disk,
@@ -90,7 +106,7 @@ impl Store {
             hits: 0.into(),
             loads: 0.into(),
             fallbacks: 0.into(),
-            writes: 0.into(),
+            clearing: Default::default(),
             generation: 0.into(),
         }
     }
@@ -127,66 +143,54 @@ impl Store {
             .await
             .unwrap_or_default()
     }
-    async fn write(&self, ns: &'static str, key: String, entry: &Entry, stale: u64) {
-        if self.budget == 0 || u64::from(entry.size) > self.budget / 2 {
-            return;
+    pub async fn response(&self, id: &str) -> Option<(Entry, i64)> {
+        self.read(&Self::key("responses", id)).await
+    }
+    fn queue(&self, generation: u64, ns: &'static str, key: String, e: &Entry, stale: u64) {
+        // A clear flushes the queue before deleting rows. Never enqueue old
+        // work behind its barrier, even if a provider finishes during DELETE.
+        if let Ok(_guard) = self.clearing.try_read()
+            && generation == self.generation.load(Ordering::Acquire)
+        {
+            self.writer.queue(ns, key, e, stale.min(self.stale));
         }
-        let (fresh, data, secret, budget) =
-            (entry.until, entry.data.clone(), self.key, self.budget);
-        let prune = self
-            .writes
-            .fetch_add(1, Ordering::Relaxed)
-            .is_multiple_of(32)
-            || entry.size > 65536
-            || self.budget < 8 << 20;
-        let result = self
-            .db
-            .run(move |db| {
-                let expires = fresh + stale as i64 * 1000;
-                let bytes = serde_json::to_vec(data.as_ref())?;
-                let body = seal(&secret, bytes, &format!("{key}:{fresh}:{expires}"))?;
-                let tx = db.transaction()?;
-                tx.execute(
-                    "INSERT OR REPLACE INTO rust_cache(key,ns,data,fresh,expires,size)
-                 VALUES(?,?,?,?,?,?)",
-                    params![key, ns, body, fresh, expires, body.len()],
-                )?;
-                if prune {
-                    tx.execute("DELETE FROM rust_cache WHERE expires<=?", [now()])?;
-                    let size: u64 =
-                        tx.query_row("SELECT COALESCE(SUM(size),0) FROM rust_cache", [], |r| {
-                            r.get(0)
-                        })?;
-                    if size > budget {
-                        tx.execute(
-                            "DELETE FROM rust_cache WHERE rowid IN (SELECT rowid FROM (
-                            SELECT rowid,SUM(size) OVER (ORDER BY rowid DESC) AS bytes
-                            FROM rust_cache) WHERE bytes>?)",
-                            [budget * 9 / 10],
-                        )?;
-                    }
-                }
-                tx.commit()?;
-                Ok(())
-            })
-            .await;
-        if result.is_err() {
-            eprintln!("SQLite cache write failed; serving from memory");
-        }
+    }
+    pub fn save_response(&self, generation: u64, id: &str, data: Value, until: i64, stale: u64) {
+        let entry = Entry {
+            size: data.to_string().len() as u32,
+            data: Arc::new(data),
+            stale: None,
+            until,
+        };
+        self.queue(
+            generation,
+            "responses",
+            Self::key("responses", id),
+            &entry,
+            stale,
+        );
     }
     pub async fn peek(&self, ns: &'static str, id: &str) -> Option<Entry> {
         let key = Self::key(ns, id);
-        if let Some(record) = self.mem.get(&key).await {
+        let memory_key = (self.generation.load(Ordering::Acquire), key.clone());
+        if let Some(record) = self.mem.get(&memory_key).await {
             return Some(record);
         }
         let record = self.read(&key).await?.0;
         if record.until <= now() {
             return None;
         }
-        self.mem.insert(key, record.clone()).await;
+        self.mem.insert(memory_key, record.clone()).await;
         Some(record)
     }
-    pub async fn remember(&self, ns: &'static str, id: &str, value: &Value, ttl: u64) {
+    pub async fn remember(
+        &self,
+        generation: u64,
+        ns: &'static str,
+        id: &str,
+        value: &Value,
+        ttl: u64,
+    ) {
         if ttl > 0 {
             let record = Entry {
                 size: value.to_string().len() as u32,
@@ -194,10 +198,12 @@ impl Store {
                 until: now() + ttl as i64 * 1000,
                 stale: None,
             };
-            self.mem.insert(Self::key(ns, id), record).await;
+            self.mem
+                .insert((generation, Self::key(ns, id)), record)
+                .await;
         }
     }
-    pub async fn put(&self, ns: &'static str, id: &str, value: Value, ttl: u64) {
+    pub async fn put(&self, generation: u64, ns: &'static str, id: &str, value: Value, ttl: u64) {
         let key = Self::key(ns, id);
         let e = Entry {
             size: value.to_string().len() as u32,
@@ -205,8 +211,8 @@ impl Store {
             until: now() + ttl as i64 * 1000,
             stale: None,
         };
-        self.write(ns, key.clone(), &e, 0).await;
-        self.mem.insert(key, e).await;
+        self.queue(generation, ns, key.clone(), &e, 0);
+        self.mem.insert((generation, key), e).await;
     }
     pub async fn get<F>(
         &self,
@@ -223,7 +229,7 @@ impl Store {
         let mut hit = true;
         let entry = self
             .mem
-            .try_get_with(key.clone(), async {
+            .try_get_with((generation, key.clone()), async {
                 let disk = self.read(&key).await;
                 if let Some((ref entry, _)) = disk
                     && entry.until > now()
@@ -251,9 +257,14 @@ impl Store {
                         } else {
                             self.stale
                         };
-                        if ttl > 0 && self.generation.load(Ordering::Acquire) == generation {
-                            self.write(ns, key, &e, extra.min((30 * DAY).saturating_sub(ttl)))
-                                .await;
+                        if ttl > 0 {
+                            self.queue(
+                                generation,
+                                ns,
+                                key,
+                                &e,
+                                extra.min((30 * DAY).saturating_sub(ttl)),
+                            );
                         }
                         Ok(e)
                     }
@@ -261,12 +272,15 @@ impl Store {
                         let Some((mut old, expires)) = disk else {
                             return Err(kind);
                         };
-                        self.fallbacks.fetch_add(1, Ordering::Relaxed);
-                        old.stale = Some(kind);
-                        if expires <= now() {
+                        // A restart can shorten or disable fallback for existing rows.
+                        let expires = expires.min(old.until + self.stale as i64 * 1000);
+                        let time = now();
+                        if expires <= time {
                             return Err(kind);
                         }
-                        old.until = expires.min(now() + 15000);
+                        self.fallbacks.fetch_add(1, Ordering::Relaxed);
+                        old.stale = Some(kind);
+                        old.until = expires.min(time + 15000);
                         Ok(old)
                     }
                 }
@@ -279,15 +293,25 @@ impl Store {
         Ok((entry, hit))
     }
     pub async fn clear(&self, ns: String) -> Result<usize> {
-        self.generation.fetch_add(1, Ordering::AcqRel);
+        let _clear = self.clearing.write().await;
+        self.writer.flush().await;
         let count = self
             .db
-            .run(move |db| Ok(db.execute("DELETE FROM rust_cache WHERE ?1='all' OR ns=?1", [ns])?))
+            .run(move |db| {
+                let tx = db.transaction()?;
+                let count = tx.execute("DELETE FROM rust_cache WHERE ?1='all' OR ns=?1", [&ns])?;
+                tx.execute("DELETE FROM rust_cache WHERE ns='responses'", [])?;
+                tx.commit()?;
+                Ok(count)
+            })
             .await?;
+        self.generation.fetch_add(1, Ordering::AcqRel);
         self.mem.invalidate_all();
         Ok(count)
     }
     pub async fn stats(&self) -> Result<Value> {
+        self.writer.flush().await;
+        let (batches, skipped) = self.writer.counters();
         let entries = self
             .db
             .run(|db| {
@@ -303,7 +327,7 @@ impl Store {
             })
             .await?;
         Ok(
-            json!({"store":"sqlite","entries":entries,"hits":self.hits.load(Ordering::Relaxed),
+            json!({"store":"sqlite","writeBatches":batches,"skippedWrites":skipped,"entries":entries,"hits":self.hits.load(Ordering::Relaxed),
             "loads":self.loads.load(Ordering::Relaxed),"stale":self.fallbacks.load(Ordering::Relaxed),
             "memoryWeight":self.mem.weighted_size()}),
         )

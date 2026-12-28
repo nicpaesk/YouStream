@@ -40,8 +40,11 @@ DATABASE_URL=sqlite://./data/youstream.db
 ALLOW_REGISTRATION=true
 CACHE_MEMORY_MB=32
 CACHE_DATABASE_MB=256
-SEARCH_SETTLE_MS=350
+SEARCH_SETTLE_MS=150
 PARALLEL_MOVIE_SEARCH=true
+PARALLEL_EPISODE_SEARCH=true
+CACHE_SWR_TTL=1h
+METADATA_TIMEOUT_MS=2000
 IMDB_DATASETS=off
 ANIME_DATASET=off
 # TMDB_API_KEY=
@@ -130,6 +133,9 @@ pub struct Settings {
     pub disk: u64,
     pub settle: u64,
     pub parallel_movies: bool,
+    pub parallel_episodes: bool,
+    pub swr: u64,
+    pub metadata_timeout: u64,
     pub search: u64,
     pub recent: u64,
     pub recent_days: u64,
@@ -199,7 +205,10 @@ impl Settings {
             memory: number("CACHE_MEMORY_MB", 32, 1, 4096)? << 20,
             disk: number("CACHE_DATABASE_MB", 256, 0, 65536)? << 20,
             parallel_movies: flag("PARALLEL_MOVIE_SEARCH", "true")?,
-            settle: number("SEARCH_SETTLE_MS", 350, 0, 5000)?,
+            parallel_episodes: flag("PARALLEL_EPISODE_SEARCH", "true")?,
+            swr: ttl("CACHE_SWR_TTL", "1h")?.min(86400),
+            metadata_timeout: number("METADATA_TIMEOUT_MS", 2000, 100, 8000)?,
+            settle: number("SEARCH_SETTLE_MS", 150, 0, 5000)?,
             search: ttl("CACHE_SEARCH_TTL", "24h")?,
             recent: ttl("CACHE_SEARCH_RECENT_TTL", "3h")?,
             recent_days: number("CACHE_RECENT_DAYS", 30, 0, 3650)?,
@@ -226,6 +235,38 @@ impl Settings {
                 .context("test build requires FIXTURE_PORT")?
                 .parse()?,
         })
+    }
+    // A restart with a changed blocklist, provider or lifetime must never
+    // restore results from a different host policy.
+    pub fn policy(&self) -> String {
+        let mut videos: Vec<_> = self.videos.iter().collect();
+        let mut channels: Vec<_> = self.channels.iter().collect();
+        videos.sort_unstable();
+        channels.sort_unstable();
+        crate::db::digest(
+            json!([
+                env!("CARGO_PKG_VERSION"),
+                self.tmdb,
+                self.tvdb,
+                self.pin,
+                videos,
+                channels,
+                self.films,
+                self.anime,
+                self.search,
+                self.recent,
+                self.recent_days,
+                self.metadata,
+                self.stale,
+                self.swr,
+                self.max_age,
+                self.empty_age,
+                self.parallel_movies,
+                self.parallel_episodes,
+                self.metadata_timeout
+            ])
+            .to_string(),
+        )
     }
     pub fn blocked(&self, v: &Value) -> bool {
         self.videos.contains(v["id"].as_str().unwrap_or(""))

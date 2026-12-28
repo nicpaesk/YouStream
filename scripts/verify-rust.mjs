@@ -93,13 +93,7 @@ test("profile links, sessions and passwords work in both directions and revoke i
   assert.ok(!a.logs().includes(settings.youtubeKey));
   await a.stop();
   const db = readFileSync(join(a.cwd, "data/store.db"));
-  for (const secret of [
-    settings.youtubeKey,
-    "Moon Station",
-    prefix.split(".")[1],
-    password,
-    cookie.split("=")[1],
-  ]) {
+  for (const secret of [settings.youtubeKey, "Moon Station", prefix.split(".")[1], password, cookie.split("=")[1]]) {
     assert.ok(!db.includes(secret));
   }
   await a.start("node");
@@ -264,10 +258,7 @@ test("expired searches fall back on quota failure and respect cooldown", async (
 test("optional indexes use local data, including AniDB to Kitsu mapping", async (t) => {
   const a = await fixture(t);
   mkdirSync(join(a.cwd, "data"));
-  writeFileSync(
-    join(a.cwd, "data/title.basics.tsv.gz"),
-    gzipSync("tt1234567\tmovie\tx\tx\t0\t1998\t\\N\t92\tDrama\n"),
-  );
+  writeFileSync(join(a.cwd, "data/title.basics.tsv.gz"), gzipSync("tt1234567\tmovie\tx\tx\t0\t1998\t\\N\t92\tDrama\n"));
   writeFileSync(
     join(a.cwd, "data/anime-offline-database.jsonl"),
     JSON.stringify({ title: "Space Gardens", sources: ["https://anidb.net/anime/8", "https://kitsu.app/anime/7"] }),
@@ -280,4 +271,203 @@ test("optional indexes use local data, including AniDB to Kitsu mapping", async 
   }
   assert.equal((await a.get(inline() + explain)).title.runtimeSeconds, 5520);
   assert.equal((await a.get(inline() + "/explain/anime/anidb:8:3.json")).matches[0].id, "youtube0053");
+});
+
+test("encrypted stream lists survive restart, refresh once, and never leak across saved settings", async (t) => {
+  const a = await fixture(t);
+  const options = { CACHE_SEARCH_TTL: "1s", CACHE_SWR_TTL: "1m" };
+  await a.start("rust", options);
+  const created = await a.request("/api/profile", post({ password, config: settings }));
+  const prefix = new URL(created.body.installUrl).pathname.split("/manifest")[0];
+  const path = prefix + movie;
+  const first = await a.get(path);
+  assert.equal(first.streams.length, 9);
+  const admin = await a.get("/admin/cache", { admin: true });
+  assert.equal(admin.entries.responses, 1);
+  assert.equal(admin.skippedWrites, 0);
+  await a.start("rust", options);
+  const restored = await a.request(path);
+  assert.equal(restored.headers.get("x-youstream-cache"), "disk");
+  assert.deepEqual(restored.body, first);
+  await sleep(1100);
+  a.calls.length = 0;
+  let release;
+  const hold = new Promise((r) => {
+    release = r;
+  });
+  a.flags.beforeReply = async (u) => {
+    if (u.pathname.endsWith("/search")) await hold;
+  };
+  a.flags.transform = (u, row) => (u.pathname.endsWith("/search") ? { items: [{ id: { videoId: video } }] } : row);
+  try {
+    const stale = await Promise.all(Array.from({ length: 8 }, () => a.request(path)));
+    for (const result of stale) {
+      assert.equal(result.headers.get("x-youstream-cache"), "stale");
+      assert.equal(result.body.cacheMaxAge, 0);
+      assert.deepEqual(result.body.streams, first.streams);
+    }
+  } finally {
+    release();
+  }
+  let refreshed;
+  for (let i = 0; i < 80; i++) {
+    await sleep(20);
+    refreshed = await a.get(path);
+    if (refreshed.streams.length === 3) break;
+  }
+  assert.equal(refreshed.streams.length, 3);
+  assert.equal(a.calls.filter((u) => u.pathname.endsWith("/search")).length, 1);
+  await a.get("/api/profile", {
+    method: "PUT",
+    cookie: created.cookie,
+    body: { config: { ...settings, types: [], anime: false } },
+  });
+  assert.deepEqual((await a.get(path)).streams, []);
+  await a.start("rust", options);
+  assert.deepEqual((await a.get(path)).streams, []);
+});
+
+test("profile controls disable stale refresh or response storage independently", async (t) => {
+  const a = await fixture(t);
+  await a.start("rust", { CACHE_SEARCH_TTL: "1s" });
+  const strict = inline({ ...settings, staleRefresh: false }) + movie;
+  const uncached = inline({ ...settings, streamCacheSeconds: 0 }) + movie;
+  await a.get(strict);
+  await a.get(uncached);
+  assert.equal((await a.request(uncached)).headers.get("x-youstream-cache"), "miss");
+  assert.equal((await a.get("/admin/cache", { admin: true })).entries.responses, 1);
+  await sleep(1100);
+  a.flags.transform = (u, row) => (u.pathname.endsWith("/search") ? { items: [] } : row);
+  assert.deepEqual((await a.get(strict)).streams, []);
+  assert.equal(a.calls.filter((u) => u.pathname.endsWith("/search")).length, 2);
+});
+
+test("an older episode starts one search while secondary metadata is pending", async (t) => {
+  const a = await fixture(t);
+  await a.start();
+  let unblock,
+    early = false,
+    waiting = true;
+  const pending = new Promise((r) => {
+    unblock = r;
+  });
+  a.flags.beforeReply = async (u) => {
+    if (u.pathname.endsWith("/search")) {
+      early = waiting;
+      unblock();
+    }
+    if (u.pathname.endsWith("/112/episodes")) {
+      await Promise.race([pending, sleep(750)]);
+      waiting = false;
+    }
+  };
+  const path = "/explain/series/tt7654321:1:3.json";
+  const result = await a.get(inline() + path);
+  assert.equal(early, true);
+  assert.equal(result.title.runtimeSeconds, 22 * 60);
+  assert.equal(a.calls.filter((u) => u.pathname.endsWith("/search")).length, 1);
+  await a.start("rust", { PARALLEL_EPISODE_SEARCH: "false" });
+  await a.get("/admin/cache/all", { method: "DELETE", admin: true });
+  a.calls.length = 0;
+  waiting = true;
+  a.flags.beforeReply = async (u) => {
+    if (u.pathname.endsWith("/112/episodes")) {
+      await sleep(60);
+      waiting = false;
+    }
+    if (u.pathname.endsWith("/search")) early = waiting;
+  };
+  assert.deepEqual(await a.get(inline() + path), result);
+  assert.equal(early, false);
+});
+
+test("optional metadata respects its timeout and an incomplete answer can be retried", async (t) => {
+  const a = await fixture(t);
+  await a.start("rust", { METADATA_TIMEOUT_MS: "100" });
+  const path = inline() + "/explain/series/tt7654321:1:3.json";
+  a.flags.beforeReply = async (u) => {
+    if (u.pathname.endsWith("/112/episodes")) await sleep(500);
+  };
+  assert.equal((await a.get(path)).title.runtimeSeconds, 25 * 60);
+  delete a.flags.beforeReply;
+  assert.equal((await a.get(path)).title.runtimeSeconds, 22 * 60);
+});
+
+test("overlapping groups of channels only fetch missing subscriber counts", async (t) => {
+  const a = await fixture(t);
+  const other = "UC" + "x".repeat(22);
+  a.flags.transform = (u, row) => {
+    if (u.pathname.includes("/meta/movie/")) row.meta.year = 2022;
+    if (u.pathname.endsWith("/videos")) {
+      for (const item of row.items) {
+        item.snippet.title = item.snippet.title.replaceAll("1998", "2022");
+        if (item.id === "youtube0006") item.snippet.channelId = other;
+      }
+    }
+    if (u.pathname.endsWith("/channels"))
+      return {
+        items: u.searchParams
+          .get("id")
+          .split(",")
+          .map((id) => ({ id, statistics: { subscriberCount: "500000" } })),
+      };
+    return row;
+  };
+  await a.start();
+  await a.get(inline({ ...settings, maxResults: 1 }) + movie);
+  await a.get(inline() + movie);
+  const ids = a.calls.filter((u) => u.pathname.endsWith("/channels")).map((u) => u.searchParams.get("id"));
+  assert.deepEqual(ids, [channel, other]);
+});
+
+test("clearing the cache fences off an in-flight search in memory and on disk", async (t) => {
+  const a = await fixture(t);
+  await a.start();
+  const path = inline() + movie;
+  const started = Promise.withResolvers();
+  const held = Promise.withResolvers();
+  a.flags.beforeReply = async (u) => {
+    if (u.pathname.endsWith("/search")) {
+      started.resolve();
+      await held.promise;
+    }
+  };
+  const old = a.get(path);
+  try {
+    await Promise.race([started.promise, old.then(() => assert.fail("missing provider search"))]);
+    await a.get("/admin/cache/all", { method: "DELETE", admin: true });
+  } finally {
+    held.resolve();
+  }
+  assert.equal((await old).streams.length, 9);
+  const admin = await a.get("/admin/cache", { admin: true });
+  assert.equal(admin.entries.search, 0);
+  assert.equal(admin.entries.responses, 0);
+  a.flags.transform = (u, row) => (u.pathname.endsWith("/search") ? { items: [] } : row);
+  assert.deepEqual((await a.get(path)).streams, []);
+  assert.equal(a.calls.filter((u) => u.pathname.endsWith("/search")).length, 2);
+});
+
+test("disabling stale fallback also applies to encrypted provider data from a previous run", async (t) => {
+  const a = await fixture(t);
+  const path = inline() + explain;
+  await a.start("rust", { CACHE_SEARCH_TTL: "1s" });
+  assert.equal((await a.get(path)).matches.length, 3);
+  await a.start("rust", { CACHE_SEARCH_TTL: "1s", CACHE_STALE_TTL: "0" });
+  await sleep(1100);
+  a.flags.quota = true;
+  const expired = await a.get(path);
+  assert.equal(expired.error.kind, "quota");
+  assert.equal(expired.stale, undefined);
+});
+
+test("zero empty-list lifetime cannot prolong a positive list after the result disappears", async (t) => {
+  const a = await fixture(t);
+  await a.start("rust", { CACHE_SEARCH_TTL: "1s", STREAM_CACHE_MAX_AGE_EMPTY: "0" });
+  const path = inline() + movie;
+  assert.equal((await a.get(path)).streams.length, 9);
+  await sleep(1100);
+  a.flags.transform = (u, row) => (u.pathname.endsWith("/search") ? { items: [] } : row);
+  assert.deepEqual((await a.get(path)).streams, []);
+  assert.deepEqual((await a.get(path)).streams, []);
 });

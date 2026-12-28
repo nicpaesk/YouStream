@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>YouStream — Configure</title>
+<link rel="icon" href="/logo.png" />
+<link rel="manifest" href="/app.webmanifest" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<meta name="theme-color" content="#0f1013" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="YouStream" />
+<style>
+  :root {
+    --bg: #0f1013; --card: #17181d; --raised: #121318; --border: #2b2d36; --field: #0c0d10;
+    --text: #eef0f4; --muted: #9ea3ae; --accent: #7a1a2b; --accent-2: #a3263c; --link: #e29aa7; --warn: #ffb020;
+    --tabbar: 62px; --nav: 240px; --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  body { padding-top: env(safe-area-inset-top, 0px); }
+  [hidden] { display: none !important; }
+  a { color: var(--link); }
+
+  /* Phones first: the content in one column, the tabs in a bar along the bottom. */
+  .content { max-width: 720px; margin: 0 auto; padding: 18px 16px calc(var(--tabbar) + 120px + var(--safe-bottom)); }
+  .tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex;
+    background: rgba(18,19,24,.97); border-top: 1px solid var(--border); padding: 0 4px var(--safe-bottom);
+    -webkit-backdrop-filter: saturate(140%) blur(12px); backdrop-filter: saturate(140%) blur(12px);
+  }
+  .tabbar .brand { display: none; }
+  .tab {
+    flex: 1 1 0; min-width: 0; height: var(--tabbar); display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; color: var(--muted); text-decoration: none; font-size: 11px; font-weight: 600; -webkit-tap-highlight-color: transparent;
+  }
+  .tab svg { width: 23px; height: 23px; flex: 0 0 auto; }
+  .tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab[aria-current="page"] { color: var(--text); }
+  .tab[aria-current="page"] svg { color: var(--link); }
+  .tab:focus-visible { outline: 2px solid var(--link); outline-offset: -4px; border-radius: 10px; }
+
+  .action-bar {
+    position: fixed; left: 0; right: 0; bottom: calc(var(--tabbar) + var(--safe-bottom)); z-index: 25;
+    display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 16px;
+    background: rgba(23,24,29,.97); border-top: 1px solid var(--border); font-size: 14px; color: var(--muted);
+  }
+  .action-bar > span { margin-right: auto; }
+  .action-bar .primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border: 0; border-radius: 9px;
+    padding: 10px 18px; font-size: 15px; font-weight: 600; cursor: pointer; font-family: inherit; white-space: nowrap;
+  }
+  .toasts {
+    position: fixed; left: 12px; right: 12px; bottom: calc(var(--tabbar) + 70px + var(--safe-bottom)); z-index: 40;
+    max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  }
+  .toasts > * { pointer-events: auto; }
+  /* Notes over the page: what is wrong, or that it saved. A tap dismisses one. */
+  .toasts > p {
+    position: relative; margin: 0; padding: 12px 38px 12px 14px; border-radius: 11px; font-size: 13.5px; line-height: 1.5; cursor: pointer;
+    background: #1d1f26; border: 1px solid var(--border); box-shadow: 0 8px 28px rgba(0,0,0,.45);
+  }
+  .toasts > p::after { content: "\00d7"; position: absolute; right: 13px; top: 9px; font-size: 18px; color: var(--muted); }
+  .toasts #error, .toasts .msg.bad { color: #ff8d8d; border-color: #6b2630; }
+  .toasts .msg.good { color: #6fdca6; border-color: #1f5a41; }
+
+  /* A wider screen: the tabs in a column down the side, the content beside it. */
+  @media (min-width: 900px) {
+    .app { display: grid; grid-template-columns: var(--nav) minmax(0, 1fr); min-height: 100vh; }
+    .tabbar {
+      position: sticky; top: 0; height: 100vh; flex-direction: column; align-items: stretch; gap: 3px;
+      padding: 22px 14px; border-top: 0; border-right: 1px solid var(--border); background: var(--raised);
+    }
+    .tabbar .brand {
+      display: flex; align-items: center; gap: 11px; padding: 2px 10px 22px; color: var(--text); text-decoration: none;
+      font-weight: 700; font-size: 16px;
+    }
+    .tabbar .brand img { width: 36px; height: 36px; border-radius: 10px; }
+    .tab { flex: 0 0 auto; height: auto; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 10px 12px; border-radius: 10px; font-size: 14.5px; }
+    .tab:hover { background: rgba(255,255,255,.045); color: var(--text); }
+    .tab[aria-current="page"] { background: rgba(122,26,43,.34); }
+    .content { padding: 36px 40px 150px; }
+    .action-bar { left: var(--nav); bottom: 0; padding: 12px 40px; }
+    .toasts { left: calc(var(--nav) + 24px); right: 24px; bottom: 86px; }
+  }
+
+  .panel-title { font-size: 24px; margin: 6px 0 6px; letter-spacing: -.01em; }
+  .panel-lead { color: var(--muted); font-size: 14px; line-height: 1.55; margin: 0 0 20px; }
+  .hero { display: flex; align-items: flex-start; gap: 14px; margin: 4px 0 18px; }
+  .hero img { width: 52px; height: 52px; border-radius: 14px; flex: 0 0 auto; margin-top: 2px; }
+  .hero h1 { font-size: 22px; margin: 0 0 4px; }
+  .hero p { color: var(--muted); margin: 0; font-size: 13px; line-height: 1.5; }
+  @media (min-width: 900px) { .hero img { display: none; } }
+  #install-app { margin: 0 0 16px; }
+
+  .banner {
+    background: rgba(122,26,43,.25); border: 1px solid var(--accent-2);
+    border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-bottom: 16px; line-height: 1.5;
+  }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 14px; }
+  .card h3 { font-size: 13px; margin: 0 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .card .lead { font-size: 13px; color: var(--muted); margin: 0 0 14px; line-height: 1.5; }
+  .chip {
+    display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+    padding: 2px 6px; border-radius: 5px; background: rgba(122,26,43,.45); color: var(--link); margin-left: 6px;
+    vertical-align: middle;
+  }
+  input[type="password"], input[type="text"], input[type="number"], select, textarea {
+    width: 100%; background: var(--field); border: 1px solid var(--border); color: var(--text);
+    padding: 11px 12px; border-radius: 9px; font-size: 16px; font-family: inherit;
+  }
+  textarea { min-height: 96px; resize: vertical; font-size: 13px; line-height: 1.5; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--link); }
+  .field { display: block; margin-bottom: 14px; }
+  .field:last-child { margin-bottom: 0; }
+  .label-text { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .key-row { display: flex; gap: 8px; align-items: stretch; }
+  .key-row input { flex: 1 1 auto; min-width: 0; }
+  .key-toggle {
+    flex: 0 0 auto; width: 44px; background: var(--field); border: 1px solid var(--border);
+    color: var(--muted); border-radius: 9px; cursor: pointer; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .key-toggle:hover { color: var(--text); border-color: var(--link); }
+  .key-toggle .eye-slash { display: none; }
+  .key-toggle[aria-pressed="true"] { color: var(--link); border-color: var(--link); }
+  .key-toggle[aria-pressed="true"] .eye-slash { display: inline; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.55; }
+  .hint ol { margin: 6px 0 0; padding-left: 18px; }
+  .check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; margin: 0; flex: 1 1 auto; }
+  .check input { width: 18px; height: 18px; margin-top: 1px; flex: 0 0 auto; accent-color: var(--accent-2); }
+  .check strong { display: block; font-size: 14px; font-weight: 600; }
+  .check em { display: block; font-size: 12px; color: var(--muted); font-style: normal; margin-top: 2px; line-height: 1.45; }
+  .row-box, .margin-row, .pb-option {
+    display: flex; align-items: center; gap: 10px; background: var(--raised);
+    border: 1px solid var(--border); border-radius: 9px; padding: 10px 11px; margin-bottom: 6px;
+  }
+  .margin-row { flex-wrap: wrap; }
+  .row-box:has(.anime-source) { flex-wrap: wrap; }
+  .anime-source { flex: 1 1 100%; margin: 4px 0 0 28px; }
+  .anime-source select { padding: 8px 10px; font-size: 14px; }
+  .margin-label { flex: 1 1 200px; min-width: 0; }
+  .margin-label strong { display: block; font-size: 14px; }
+  .margin-label em { display: block; font-size: 12px; color: var(--muted); font-style: normal; margin-top: 2px; }
+  .margin-inputs { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  .margin-inputs .pm { color: var(--muted); font-size: 16px; }
+  .margin-inputs input { width: 84px; padding: 8px 10px; font-size: 15px; }
+  .margin-inputs select { width: auto; padding: 8px 10px; font-size: 15px; }
+  #pb-options { list-style: none; margin: 0; padding: 0; }
+  .pb-move { display: flex; gap: 4px; flex: 0 0 auto; }
+  .pb-move button, .btns button {
+    width: 30px; height: 30px; background: var(--field); border: 1px solid var(--border);
+    color: var(--muted); border-radius: 7px; cursor: pointer; font-size: 10px; line-height: 1; padding: 0;
+  }
+  .pb-move button:disabled, .btns button:disabled { opacity: .3; cursor: default; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+  @media (max-width: 480px) { .grid-2 { grid-template-columns: 1fr; } }
+  details summary { cursor: pointer; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
+  details[open] summary { margin-bottom: 12px; }
+  .reset { background: none; border: none; color: var(--link); font-size: 12px; cursor: pointer; padding: 0; margin-top: 6px; }
+  .submit {
+    width: 100%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: white; border: none;
+    padding: 14px; border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer; font-family: inherit;
+  }
+  .submit:disabled { opacity: .6; cursor: progress; }
+  #result { margin-top: 16px; display: none; }
+  #result.show { display: block; }
+  .install-btn {
+    display: block; text-align: center; text-decoration: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: white; padding: 14px;
+    border-radius: 10px; font-weight: 600; margin-bottom: 10px;
+  }
+  .url-row { display: flex; gap: 8px; }
+  .url-row input { font-size: 12px; color: var(--muted); }
+  .url-row button {
+    flex: 0 0 auto; background: var(--field); border: 1px solid var(--border); color: var(--text);
+    padding: 10px 14px; border-radius: 9px; font-size: 13px; cursor: pointer;
+  }
+  .warning { color: var(--warn); font-size: 13px; margin: 0 0 10px; line-height: 1.5; display: none; }
+  .summary { list-style: none; margin: 0; padding: 0; }
+  .summary-row { display: flex; align-items: baseline; gap: 12px; padding: 11px 2px; border-top: 1px solid var(--border); color: inherit; text-decoration: none; }
+  .summary li:first-child .summary-row { border-top: 0; padding-top: 2px; }
+  .summary-row::after { content: "\203a"; color: var(--muted); font-size: 18px; line-height: 1; }
+  .summary-row:hover .s-value { color: var(--link); }
+  .s-name { flex: 0 0 36%; color: var(--muted); font-size: 13px; }
+  .s-value { flex: 1 1 auto; min-width: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+  .about { margin: 26px 0 8px; text-align: center; }
+  .about a { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; text-decoration: none; }
+  .about a:hover { color: var(--text); text-decoration: underline; }
+  .about .credits, .about .disclaimer { margin: 12px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .about .credits a, .about .disclaimer a { display: inline; font-size: 12px; }
+  .about .credits img { vertical-align: middle; margin-right: 4px; }
+  .about .disclaimer a { text-decoration: underline; }
+  textarea.code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; min-height: 0; }
+  .format .hint code, .fields-help code { color: var(--text); font-size: 11.5px; }
+  .preview-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
+  .preview-head .label-text { margin: 0; }
+  .preview-tabs { display: flex; gap: 6px; }
+  .preview-tabs button {
+    background: var(--field); border: 1px solid var(--border); color: var(--muted); border-radius: 7px;
+    padding: 5px 10px; font-size: 12px; cursor: pointer;
+  }
+  .preview-tabs button[aria-pressed="true"] { color: var(--text); border-color: var(--link); }
+  .preview { list-style: none; margin: 0 0 10px; padding: 0; }
+  .preview li { display: flex; gap: 12px; background: var(--raised); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; margin-bottom: 6px; }
+  .preview .p-name { flex: 0 0 32%; font-weight: 700; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .preview .p-desc { flex: 1 1 auto; min-width: 0; font-size: 12.5px; color: #d8dbe2; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+  @media (max-width: 480px) { .preview li { flex-direction: column; gap: 4px; } .preview .p-name { flex-basis: auto; } }
+  .format-warnings { list-style: none; padding: 0; margin: 0 0 10px; }
+  .format-warnings li { color: var(--warn); font-size: 12px; line-height: 1.5; margin-bottom: 4px; }
+  .fields-help summary { font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--link); }
+  .fields-help table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; }
+  .fields-help td { padding: 3px 8px 3px 0; vertical-align: top; color: var(--muted); line-height: 1.45; }
+  .fields-help td:first-child { white-space: nowrap; }
+  .agree { margin: 4px 0 14px; font-size: 13px; color: var(--muted); }
+  .sub-label { display: block; font-size: 12px; color: var(--muted); margin: 18px 0 8px; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
+  #catalog-list { display: flex; flex-direction: column; gap: 6px; }
+  .cat-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 10px; background: var(--raised); border: 1px solid var(--border); border-radius: 9px; padding: 9px 10px; }
+  .cat-rank {
+    flex: 0 0 auto; width: 22px; height: 22px; border-radius: 6px; background: var(--accent); color: #fff;
+    font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-top: 3px;
+  }
+  .cat-main { flex: 1 1 0; min-width: 0; }
+  .cat-label { font-size: 14px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; padding-top: 3px; }
+  .cat-opts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .cat-opts select { width: auto; max-width: 100%; padding: 6px 8px; font-size: 13px; border-radius: 7px; }
+  /* The kinds of video and the keyword filter each take a line of their own
+     under the row, as wide as the row past its number, so a phone shows the
+     three kinds side by side and the filter's choices whole. */
+  .cat-types { flex: 0 0 calc(100% - 32px); margin: 8px 0 0 32px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .type-toggle {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px 5px 9px; border-radius: 999px;
+    background: var(--field); border: 1px solid var(--border); font-size: 13px; cursor: pointer; user-select: none;
+  }
+  .type-toggle input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+  .type-toggle:has(input:checked) { border-color: var(--accent-2); background: rgba(122,26,43,.3); }
+  .type-toggle:has(input:focus-visible) { outline: 2px solid var(--link); outline-offset: 1px; }
+  .cat-lengths { flex: 0 0 calc(100% - 32px); margin: 8px 0 0 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  #search-length .cat-lengths { margin: 0; }
+  .cat-lengths-name { font-size: 12px; color: var(--muted); margin-right: 2px; }
+  .cat-minutes { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .cat-minutes input { width: 72px; padding: 5px 8px; font-size: 14px; border-radius: 7px; }
+  .cat-hint { flex: 1 1 100%; font-size: 12px; color: var(--muted); line-height: 1.45; }
+  .cat-rename {
+    display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin: -4px 0 -4px 2px;
+    padding: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted);
+    cursor: pointer; vertical-align: middle;
+  }
+  .cat-rename:hover, .cat-rename:focus-visible { color: var(--text); border-color: var(--border); background: var(--field); }
+  .cat-rename svg { width: 16px; height: 16px; }
+  .cat-name-input { width: 100%; max-width: 420px; padding: 6px 9px; font-size: 14px; font-weight: 600; border-radius: 7px; }
+  .cat-made { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+  .cat-empty { color: var(--muted); font-size: 13px; padding: 6px 2px; }
+  .cat-fixed { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  .cat-filter { flex: 0 0 calc(100% - 32px); margin: 7px 0 0 32px; display: flex; flex-direction: column; gap: 6px; }
+  .cat-filter select { width: 100%; padding: 6px 8px; font-size: 13px; border-radius: 7px; }
+  .cat-filter .cat-words { padding: 8px 9px; font-size: 14px; border-radius: 7px; }
+  /* Show in Home: a switch, on unless turned off, and where the row shows beside it. */
+  .cat-home { flex: 0 0 calc(100% - 32px); margin: 9px 0 1px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+  .home-toggle { position: relative; display: inline-flex; align-items: center; gap: 9px; font-size: 13px; cursor: pointer; user-select: none; }
+  .home-toggle input { position: absolute; top: 0; left: 0; width: 34px; height: 20px; margin: 0; opacity: 0; cursor: pointer; }
+  .home-switch {
+    position: relative; flex: 0 0 auto; width: 34px; height: 20px; border-radius: 999px;
+    background: var(--field); border: 1px solid var(--border); transition: background-color .15s, border-color .15s;
+  }
+  .home-switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--muted); transition: transform .15s, background-color .15s;
+  }
+  .home-toggle input:checked + .home-switch { background: var(--accent); border-color: var(--accent-2); }
+  .home-toggle input:checked + .home-switch::after { transform: translateX(14px); background: #fff; }
+  .home-toggle input:focus-visible + .home-switch { outline: 2px solid var(--link); outline-offset: 2px; }
+  .home-where { font-size: 12px; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { .home-switch, .home-switch::after { transition: none; } }
+  @media (max-width: 480px) { .cat-types, .cat-lengths, .cat-filter, .cat-home { flex-basis: 100%; margin-left: 0; } }
+  .btns { flex: 0 0 auto; display: flex; gap: 4px; }
+  .btns button { font-size: 11px; }
+  .btns button.remove { color: #ff6b6b; }
+  .add-row { display: flex; gap: 8px; margin-top: 10px; }
+  .add-row input { flex: 1 1 0; min-width: 0; }
+  #catalog-source { width: auto; flex: 0 0 auto; }
+  @media (max-width: 480px) { .source-row { flex-wrap: wrap; } #catalog-source { flex: 1 1 100%; } }
+  .add-btn {
+    flex: 0 0 auto; background: var(--field); border: 1px solid var(--border); color: var(--text);
+    padding: 0 16px; border-radius: 9px; font-size: 14px; cursor: pointer;
+  }
+  .add-btn:disabled { opacity: .5; cursor: progress; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { background: var(--field); border: 1px solid var(--border); color: var(--text); padding: 7px 12px; font-size: 13px; border-radius: 999px; cursor: pointer; }
+  .chips button:hover { border-color: var(--link); }
+  .inline-inputs { display: flex; gap: 8px; }
+  .inline-inputs input { flex: 1 1 auto; min-width: 0; }
+  .inline-inputs select { width: auto; flex: 0 0 auto; }
+  .note-warn { color: var(--warn); }
+  .sec code { font-size: 12.5px; color: var(--text); }
+  .card.small { padding: 14px 16px; }
+  .ghost-btn, .danger-btn {
+    background: var(--field); border: 1px solid var(--border); color: var(--text); padding: 9px 14px;
+    border-radius: 9px; font-size: 14px; cursor: pointer; font-family: inherit;
+  }
+  .ghost-btn:hover { border-color: var(--link); }
+  .danger-btn { color: #ff8d8d; border-color: #6b2630; }
+  .ghost-btn:disabled, .danger-btn:disabled { opacity: .6; cursor: progress; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .link-btn { background: none; border: none; color: var(--link); font-size: 13px; cursor: pointer; padding: 0; margin-top: 12px; font-family: inherit; text-decoration: underline; }
+  .msg { font-size: 13px; margin-top: 10px; line-height: 1.5; }
+  .msg.good { color: #6fdca6; }
+  .msg.bad { color: #ff6b6b; }
+  .stay { margin: 4px 0 14px; }
+  #signin-card .submit { margin-top: 2px; }
+  .sec { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }
+  .sec:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
+  .sec h4 { font-size: 14px; margin: 0 0 4px; }
+  .sec .check { margin: 4px 0 12px; }
+  .signin-view { max-width: 560px; margin: 0 auto; padding: 28px 16px 40px; }
+  .step-no {
+    display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-size: 11px; margin-right: 8px; letter-spacing: 0; vertical-align: 1px;
+  }
+  .fold { margin-top: 12px; }
+  .fold summary { font-size: 13px; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--link); }
+  .fold[open] summary { margin-bottom: 8px; }
+  #key-status { margin-top: 8px; }
+  .warn-card { border-color: #6b4a12; }
+  .warn-card h3 { color: var(--warn); }
+  a.ghost-btn { display: inline-block; text-decoration: none; }
+  .signed-in { margin: 0 0 12px; font-size: 14px; }
+  .signed-in .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #3ecf8e; margin-right: 8px; vertical-align: middle; }
+  .id-row { display: flex; align-items: center; gap: 8px; }
+  .id-row code {
+    flex: 1 1 auto; min-width: 0; padding: 10px 12px; background: var(--field); border: 1px solid var(--border); border-radius: 9px;
+    font-size: 14px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; user-select: all;
+  }
+  .id-row button { flex: 0 0 auto; }
+  .signout-panel { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 14px; }
+</style>
+</head>
+<body>
+<div id="setup">
+<div class="app">
+  <nav class="tabbar" aria-label="Sections">
+      <a class="brand" href="#summary"><img src="/logo.png" alt="" /><span>YouStream</span></a>
+      <a class="tab" href="#summary" data-tab="summary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="4.5" rx="1.5"/><rect x="13.5" y="11" width="7" height="9.5" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Summary</span></a>
+      <a class="tab" href="#streams" data-tab="streams"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M7.5 4v16M16.5 4v16M3.5 9h4M3.5 15h4M16.5 9h4M16.5 15h4"/></svg><span>Streams</span></a>
+      <a class="tab" href="#playback" data-tab="playback"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M10.2 8.6v6.8l5.6-3.4z"/></svg><span>Playback</span></a>
+      <a class="tab" href="#catalogs" data-tab="catalogs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="4" width="17" height="6.5" rx="1.5"/><rect x="3.5" y="13.5" width="17" height="6.5" rx="1.5"/></svg><span>Catalogs</span></a>
+      <a class="tab" href="#account" data-tab="account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.4-3.6 4.3-5.5 7.5-5.5s6.1 1.9 7.5 5.5"/></svg><span>Account</span></a>
+  </nav>
+  <main class="content">
+  <form id="config-form" novalidate>
+    <section class="panel" data-tab="summary" aria-labelledby="h-summary">
+      <header class="hero">
+        <img src="/logo.png" alt="" />
+        <div><h1 id="h-summary">YouStream</h1><p>Movies and episodes that are on YouTube, playable from Stremio and Nuvio, matched by runtime so you get the film or the episode, never its trailer. Plus YouTube itself: search it, and keep searches, channels, playlists and Trending as catalogs.</p></div>
+      </header>
+      @NOTICE@<button type="button" class="ghost-btn" id="install-app" hidden>Install the YouStream app</button>
+
+
+  <div class="card" id="install-card">
+    <h3>Your install link</h3>
+    <p class="lead">Install it once, in Stremio, Nuvio or AIOStreams. It never changes: whatever you save here reaches your apps without reinstalling.</p>
+    <a id="profile-install" class="install-btn" href="@STREMIO@">Install in Nuvio</a>
+    <div class="url-row">
+      <input id="profile-url" type="text" readonly value="@URL@" aria-label="Your install link" />
+      <button type="button" id="profile-copy">Copy</button>
+    </div>
+    <div class="hint">Or copy it and paste it where addons are added, in AIOStreams or Stremio. Using an older YouStream link there? Swap it for this one, once.<br />
+    Keep it private: whoever has it can use YouStream on your YouTube quota, though they can never see or change your settings or keys.</div>
+  </div>
+      <div class="card warn-card" id="key-warning" hidden>
+        <h3>Your key needs you</h3>
+        <p class="lead" id="key-warning-text"></p>
+        <a class="ghost-btn" href="#account">Fix it under Account</a>
+      </div>
+
+      <div class="card">
+        <h3>Your setup</h3>
+
+        <ul class="summary" id="summary-list"></ul>
+      </div>
+
+      <div class="card" id="finish" hidden>
+        <h3><span class="step-no">3</span>Your profile</h3>
+
+        <label class="check agree" hidden><input type="checkbox" id="agree" checked />
+          <span>I agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a> and to YouStream's <a href="/terms" target="_blank" rel="noopener">terms of use and privacy policy</a>.</span></label>
+        <button type="submit" class="submit" id="submit-btn">Save changes</button>
+
+        <div id="result">
+          <p class="warning" id="warning"></p>
+          <a id="install-link" class="install-btn" href="#">Install in Nuvio</a>
+          <div class="url-row">
+            <input id="manifest-url" type="text" readonly aria-label="Addon URL" />
+            <button type="button" id="copy-btn">Copy</button>
+          </div>
+          <div class="hint">If the button does not open your app, copy the link and paste it where it adds addons. Keep it private: it contains your keys.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" data-tab="streams" aria-labelledby="h-streams" hidden>
+      <h2 class="panel-title" id="h-streams">Streams</h2>
+      <p class="panel-lead">When you open a film or an episode, YouStream searches YouTube for it and keeps only the uploads that are really it. What to look for, and how strict to be.</p>
+      <div class="card">
+        <h3>Look for</h3>
+        <div class="row-box">
+          <label class="check"><input type="checkbox" id="type-movie" checked />
+            <span><strong>Movies</strong><em>Full films uploaded to YouTube.</em></span></label>
+        </div>
+        <div class="row-box">
+          <label class="check"><input type="checkbox" id="type-series" checked />
+            <span><strong>Series</strong><em>Episodes, including web series that only exist on YouTube.</em></span></label>
+        </div>
+        <div class="row-box">
+          <label class="check"><input type="checkbox" id="type-anime" checked />
+            <span><strong>Anime</strong><em>Episodes and films from channels like Muse Asia and Ani-One, by their Kitsu, MyAnimeList, AniList or AniDB ID.</em></span></label>
+          <label class="field anime-source" id="anime-source-field">
+            <span class="label-text">Anime names from</span>
+            <select id="anime-source"><option value="auto" selected>Automatic: every source</option><option value="kitsu">Kitsu alone</option></select>
+            <span class="hint">No key needed. Automatic asks the anime database, Kitsu and AniList: uploads name an anime in English, a name one site may have and another lack. Of 253 official episode uploads, every source's names found 92%, Kitsu's alone 42%.</span>
+          </label>
+        </div>
+        <div class="hint">Each type you switch off saves your daily searches for the rest. Switch all three off to use YouStream for YouTube alone.</div>
+      </div>
+
+
+      <div class="card">
+        <h3>Results</h3>
+        <div class="grid-2">
+          <label class="field">
+            <span class="label-text">Videos to list per title</span>
+            <input type="number" id="max-results" min="1" max="20" step="1" inputmode="numeric" value="5" />
+          </label>
+          <label class="field">
+            <span class="label-text">Your country</span>
+            <select id="region"><option value="" selected>Any country</option><option value="DZ">Algeria</option><option value="AR">Argentina</option><option value="AU">Australia</option><option value="AT">Austria</option><option value="AZ">Azerbaijan</option><option value="BH">Bahrain</option><option value="BD">Bangladesh</option><option value="BY">Belarus</option><option value="BE">Belgium</option><option value="BO">Bolivia</option><option value="BA">Bosnia &amp; Herzegovina</option><option value="BR">Brazil</option><option value="BG">Bulgaria</option><option value="KH">Cambodia</option><option value="CA">Canada</option><option value="CL">Chile</option><option value="CO">Colombia</option><option value="CR">Costa Rica</option><option value="HR">Croatia</option><option value="CY">Cyprus</option><option value="CZ">Czechia</option><option value="DK">Denmark</option><option value="DO">Dominican Republic</option><option value="EC">Ecuador</option><option value="EG">Egypt</option><option value="SV">El Salvador</option><option value="EE">Estonia</option><option value="FI">Finland</option><option value="FR">France</option><option value="GE">Georgia</option><option value="DE">Germany</option><option value="GH">Ghana</option><option value="GR">Greece</option><option value="GT">Guatemala</option><option value="HN">Honduras</option><option value="HK">Hong Kong SAR China</option><option value="HU">Hungary</option><option value="IS">Iceland</option><option value="IN">India</option><option value="ID">Indonesia</option><option value="IQ">Iraq</option><option value="IE">Ireland</option><option value="IL">Israel</option><option value="IT">Italy</option><option value="JM">Jamaica</option><option value="JP">Japan</option><option value="JO">Jordan</option><option value="KZ">Kazakhstan</option><option value="KE">Kenya</option><option value="KW">Kuwait</option><option value="LA">Laos</option><option value="LV">Latvia</option><option value="LB">Lebanon</option><option value="LY">Libya</option><option value="LI">Liechtenstein</option><option value="LT">Lithuania</option><option value="LU">Luxembourg</option><option value="MY">Malaysia</option><option value="MT">Malta</option><option value="MX">Mexico</option><option value="ME">Montenegro</option><option value="MA">Morocco</option><option value="NP">Nepal</option><option value="NL">Netherlands</option><option value="NZ">New Zealand</option><option value="NI">Nicaragua</option><option value="NG">Nigeria</option><option value="MK">North Macedonia</option><option value="NO">Norway</option><option value="OM">Oman</option><option value="PK">Pakistan</option><option value="PA">Panama</option><option value="PG">Papua New Guinea</option><option value="PY">Paraguay</option><option value="PE">Peru</option><option value="PH">Philippines</option><option value="PL">Poland</option><option value="PT">Portugal</option><option value="PR">Puerto Rico</option><option value="QA">Qatar</option><option value="RO">Romania</option><option value="RU">Russia</option><option value="SA">Saudi Arabia</option><option value="SN">Senegal</option><option value="RS">Serbia</option><option value="SG">Singapore</option><option value="SK">Slovakia</option><option value="SI">Slovenia</option><option value="ZA">South Africa</option><option value="KR">South Korea</option><option value="ES">Spain</option><option value="LK">Sri Lanka</option><option value="SE">Sweden</option><option value="CH">Switzerland</option><option value="TW">Taiwan</option><option value="TZ">Tanzania</option><option value="TH">Thailand</option><option value="TN">Tunisia</option><option value="TR">Türkiye</option><option value="UG">Uganda</option><option value="UA">Ukraine</option><option value="AE">United Arab Emirates</option><option value="GB">United Kingdom</option><option value="US">United States</option><option value="UY">Uruguay</option><option value="VE">Venezuela</option><option value="VN">Vietnam</option><option value="YE">Yemen</option><option value="ZW">Zimbabwe</option></select>
+          </label>
+        </div>
+        <div class="grid-2">
+          <label class="field">
+            <span class="label-text">Audio language</span>
+            <select id="audio-language"><option value="" selected>Any language</option><option value="ar">Arabic</option><option value="bn">Bangla</option><option value="zh">Chinese</option><option value="nl">Dutch</option><option value="en">English</option><option value="fil">Filipino</option><option value="fr">French</option><option value="de">German</option><option value="gu">Gujarati</option><option value="hi">Hindi</option><option value="id">Indonesian</option><option value="it">Italian</option><option value="ja">Japanese</option><option value="kn">Kannada</option><option value="ko">Korean</option><option value="ml">Malayalam</option><option value="mr">Marathi</option><option value="pl">Polish</option><option value="pt">Portuguese</option><option value="pa">Punjabi</option><option value="ru">Russian</option><option value="es">Spanish</option><option value="ta">Tamil</option><option value="te">Telugu</option><option value="th">Thai</option><option value="tr">Turkish</option><option value="ur">Urdu</option><option value="vi">Vietnamese</option></select>
+          </label>
+          <label class="field">
+            <span class="label-text">Minimum views</span>
+            <input type="number" id="min-views" min="0" max="100000000" step="1" inputmode="numeric" value="1000" />
+          </label>
+        </div>
+        <div class="hint" style="margin-top:0;margin-bottom:12px">
+          Your country hides videos that are blocked there and ranks results for it, YouTube search and Trending
+          included. An audio language drops
+          videos in another one &mdash; going by what the title says (&ldquo;Hindi dub&rdquo;) before YouTube's own
+          tag, which channels often get wrong &mdash; adds it to movie searches (good for dubbed films), and ranks
+          it first. Videos with no language known are kept. The view minimum keeps out nearly unwatched lookalikes;
+          0 turns it off.
+        </div>
+        <div class="row-box">
+          <label class="check"><input type="checkbox" id="official-only" />
+            <span><strong>Only official channels</strong><em>Only uploads from YouTube content partners: studios, TV networks and the channels they license. Leaves out every unofficial copy, and with it some public-domain classics.</em></span></label>
+        </div>
+        <div class="row-box">
+          <label class="check"><input type="checkbox" id="embeddable-only" />
+            <span><strong>Only videos that allow embedding</strong><em>Turn on if you use Stremio Web, which plays YouTube in an embedded player. Nuvio and the YouTube app do not need it.</em></span></label>
+        </div>
+      </div>
+
+
+      <div class="card">
+        <h3>Runtime matching</h3>
+        <p class="lead">
+          A video only counts when its length is close to the listed runtime. This is what keeps trailers
+          and clips out. A margin can be in seconds, minutes, or a percentage of the runtime. For example,
+          a 23-minute episode with a 25-second margin accepts anything from 22m 35s to 23m 25s. The defaults
+          come from measuring real uploads against their listings; the episode number, not the length, is
+          what keeps the wrong episode out.
+        </p>
+
+          <div class="margin-row" data-margin="movieMargin">
+            <div class="margin-label"><strong>Movies</strong><em>Around the film&#39;s runtime.</em></div>
+            <div class="margin-inputs">
+              <span class="pm" aria-hidden="true">&plusmn;</span>
+              <input type="number" class="margin-value" id="margin-movieMargin" min="0" step="any" inputmode="decimal" value="10" aria-label="Movies margin" />
+              <select class="margin-unit" aria-label="Movies margin unit"><option value="s">seconds</option><option value="m" selected>minutes</option><option value="%">%</option></select>
+            </div>
+          </div>
+          <div class="margin-row" data-margin="partnerMovieMargin">
+            <div class="margin-label"><strong>Movies, official channels</strong><em>Studios&#39; own uploads are often cut differently: Indian films run 10 to 25 minutes short.</em></div>
+            <div class="margin-inputs">
+              <span class="pm" aria-hidden="true">&plusmn;</span>
+              <input type="number" class="margin-value" id="margin-partnerMovieMargin" min="0" step="any" inputmode="decimal" value="20" aria-label="Movies, official channels margin" />
+              <select class="margin-unit" aria-label="Movies, official channels margin unit"><option value="s">seconds</option><option value="m">minutes</option><option value="%" selected>%</option></select>
+            </div>
+          </div>
+          <div class="margin-row" data-margin="episodeMargin">
+            <div class="margin-label"><strong>Episodes</strong><em>Around the episode&#39;s own runtime, when it is listed.</em></div>
+            <div class="margin-inputs">
+              <span class="pm" aria-hidden="true">&plusmn;</span>
+              <input type="number" class="margin-value" id="margin-episodeMargin" min="0" step="any" inputmode="decimal" value="90" aria-label="Episodes margin" />
+              <select class="margin-unit" aria-label="Episodes margin unit"><option value="s" selected>seconds</option><option value="m">minutes</option><option value="%">%</option></select>
+            </div>
+          </div>
+          <div class="margin-row" data-margin="typicalMargin">
+            <div class="margin-label"><strong>Episodes, usual length only</strong><em>When only the show&#39;s usual episode length is known. Episodes vary, so this one is wider.</em></div>
+            <div class="margin-inputs">
+              <span class="pm" aria-hidden="true">&plusmn;</span>
+              <input type="number" class="margin-value" id="margin-typicalMargin" min="0" step="any" inputmode="decimal" value="30" aria-label="Episodes, usual length only margin" />
+              <select class="margin-unit" aria-label="Episodes, usual length only margin unit"><option value="s">seconds</option><option value="m">minutes</option><option value="%" selected>%</option></select>
+            </div>
+          </div>
+      </div>
+
+
+      <div class="card">
+  <details id="cache-options">
+    <summary>Performance and caching</summary>
+    <label class="field" for="cache-seconds"><span class="label-text">Reuse stream lists for (seconds)</span>
+      <input id="cache-seconds" type="number" min="0" max="3600" step="1" required value="300" />
+    </label>
+    <div class="hint">Up to one hour. Enter 0 to rebuild the list each time. Saved provider data can still be reused.</div>
+    <label class="check"><input id="cache-stale" type="checkbox" checked />
+      <span><strong>Refresh in the background</strong><em>Show recent matches while refreshing expired results. An upload may have changed since the last search.</em></span>
+    </label>
+    <label class="field" for="search-wait"><span class="label-text">Pause after typing (milliseconds)</span>
+      <input id="search-wait" type="number" min="0" max="5000" step="1" />
+    </label>
+    <div class="hint">Leave blank for the server default. A shorter pause speeds up interactive searches and may spend more of your YouTube quota. Movie and episode lookups start immediately.</div>
+    <p id="host-tmdb" class="hint" hidden>This server provides a TMDB key if you leave yours blank.</p>
+  </details>
+</div>
+<div class="card">
+        <details id="fine-tuning">
+          <summary>Fine-tuning</summary>
+          <label class="field">
+            <span class="label-text">Movie search</span>
+            <input type="text" id="movie-query" maxlength="200" value="{title} {year} full movie {language}" spellcheck="false" />
+            <button type="button" class="reset" data-reset="movie-query">Reset to default</button>
+          </label>
+          <label class="field">
+            <span class="label-text">Episode search</span>
+            <input type="text" id="episode-query" maxlength="200" value="{title} {s00e00}" spellcheck="false" />
+            <button type="button" class="reset" data-reset="episode-query">Reset to default</button>
+          </label>
+          <div class="hint" style="margin-bottom:14px">
+            Placeholders: {title} {year} {season} {episode} {s00e00} {episodeTitle} {absolute} {language}.
+            {title} is required. Every search costs one of your 100 a day, so there is one per title.
+          </div>
+          <label class="field">
+            <span class="label-text">Skip videos whose title says (comma separated)</span>
+            <textarea id="exclude" spellcheck="false">trailer, teaser, promo, sneak peek, reaction, react, reacts, reacting, review, explain, explained, explanation, explaine, recap, breakdown, analysis, commentary, commentry, behind the scenes, making of, bloopers, interview, podcast, spoof, parody, fan made, fanmade, fan film, gameplay, walkthrough, cutscenes, jukebox, soundtrack, ost, lyrics, amv, edit, shorts, in minutes, summary, summarized, ending explained, theory, theories, best scenes, deleted scenes, compilation, revisit, rewind, watching, watch along, watchalong, watch party, discussion, fact, best of, album, r&amp;f, script reading, table read, ambience, ambient, audiobook, audio book, pocket fm, details, rifftrax, abridged, ytp, meme, ai generated, full story, game movie, fandub, critique, critica, resena, recensione, reaccion, reacao, explicacion, explicado, resumen, resumo</textarea>
+            <button type="button" class="reset" data-reset="exclude">Reset to default</button>
+          </label>
+          <div class="hint" style="margin-bottom:14px">A word that is part of the title's own name is ignored for that title, so &ldquo;trailer&rdquo; never hides Trailer Park Boys.</div>
+          <label class="field">
+            <span class="label-text">Skip videos whose description says (comma separated)</span>
+            <textarea id="exclude-description" spellcheck="false">fan movie, fan film, fanmade, fan made, in this video, in this youtube video, is video mein, is video me, iss video mein, we delve, we will discuss, we discuss, we explore, all rights belong, do not own, dont own, not monetized, section 107, fair use, copyright disclaimer, gameplay, game movie, cutscenes, troll, critique, video essay, we analyze, we analyse, we examine, this breakdown, in depth analysis, not a movie, not the full movie, just a movie review, just a review, only do reviews, never show the full movie</textarea>
+            <button type="button" class="reset" data-reset="exclude-description">Reset to default</button>
+          </label>
+          <div class="hint">How fan films, explainers, video essays and unofficial copies describe themselves: &ldquo;fan movie&rdquo;, &ldquo;in this video&rdquo;, &ldquo;video essay&rdquo;, &ldquo;fair use&rdquo;.</div>
+        </details>
+      </div>
+    </section>
+
+    <section class="panel" data-tab="playback" aria-labelledby="h-playback" hidden>
+      <h2 class="panel-title" id="h-playback">Playback</h2>
+      <p class="panel-lead">How each video found is offered in your app, and how its stream reads there.</p>
+      <div class="card">
+        <h3>When you press play</h3>
+        <p class="lead">Each video found is offered these ways, in this order. The first one is what the play button lands on.</p>
+        <ul id="pb-options">
+            <li class="pb-option" data-option="app">
+              <label class="check">
+                <input type="checkbox" class="pb-on" id="pb-on-app" checked />
+                <span><strong>Play in app</strong><em>Your app fetches the video straight from YouTube, at the best quality it offers. Stremio plays it in its built-in YouTube player; Nuvio needs a release newer than 1.1.0-beta.2.</em></span>
+              </label>
+              <div class="pb-move">
+                <button type="button" class="pb-up" title="Move up" aria-label="Move Play in app up">&#9650;</button>
+                <button type="button" class="pb-down" title="Move down" aria-label="Move Play in app down">&#9660;</button>
+              </div>
+            </li>
+            <li class="pb-option" data-option="youtube">
+              <label class="check">
+                <input type="checkbox" class="pb-on" id="pb-on-youtube" checked />
+                <span><strong>Open in the YouTube app</strong><em>Hands the video to whichever app opens youtube.com links: the YouTube app, or a browser if there is none.</em></span>
+              </label>
+              <div class="pb-move">
+                <button type="button" class="pb-up" title="Move up" aria-label="Move Open in the YouTube app up">&#9650;</button>
+                <button type="button" class="pb-down" title="Move down" aria-label="Move Open in the YouTube app down">&#9660;</button>
+              </div>
+            </li>
+            <li class="pb-option" data-option="smarttube">
+              <label class="check">
+                <input type="checkbox" class="pb-on" id="pb-on-smarttube" />
+                <span><strong>Open in SmartTube</strong><em>Sends vnd.youtube:, which only a YouTube app opens, never a browser. Off unless you use SmartTube.</em></span>
+              </label>
+              <div class="pb-move">
+                <button type="button" class="pb-up" title="Move up" aria-label="Move Open in SmartTube up">&#9650;</button>
+                <button type="button" class="pb-down" title="Move down" aria-label="Move Open in SmartTube down">&#9660;</button>
+              </div>
+            </li>
+        </ul>
+      </div>
+
+
+      <div class="card format">
+        <h3>Stream name and description</h3>
+        <p class="hint" style="margin:0 0 12px">
+          How each stream reads in your app. Templates use AIOStreams' formatter syntax, which PenguPlay uses too,
+          so one made for either works here: <code>{video.channel::upper}</code>,
+          <code>{video.live::istrue["🔴 Live"||""]}</code>, and <code>{? … ?}</code> for a part shown only when its
+          fields have values. <a href="https://docs.aiostreams.viren070.me/reference/custom-formatter" target="_blank" rel="noopener">The syntax</a>
+        </p>
+        <label class="field">
+          <span class="label-text">Preset</span>
+          <select id="format-preset"><option value="youstream" selected>YouStream</option><option value="compact">Compact</option><option value="tamtaro">Tamtaro style</option><option value="classic">Classic (Torrentio)</option><option value="custom">Custom</option></select>
+        </label>
+        <label class="field">
+          <span class="label-text">Name</span>
+          <textarea id="name-template" class="code" rows="2" maxlength="300" spellcheck="false">{play.icon} {addon.name} {video.resolution}</textarea>
+        </label>
+        <label class="field">
+          <span class="label-text">Description</span>
+          <textarea id="description-template" class="code" rows="8" maxlength="1500" spellcheck="false">{?{metadata.type::=series[&quot;📡&quot;||&quot;🍿&quot;]} {metadata.title}{? ({metadata.year})?}{? • {stream.seasonEpisode::join(&#39;&#39;)}?}{? • {metadata.episodeTitle}?}?}
+🎬 {video.title}
+🎞️ {video.resolution}{? • ⏱️ {stream.duration::time(&#39;[%-Hh ]%-Mm %Ss&#39;)}?}{video.live::istrue[&quot; • 🔴 Live&quot;||&quot;&quot;]}{? ({video.offset})?}
+📺 {video.channel}{? • 👁 {video.views}?}{? • 📅 {video.uploaded::date(&#39;%-d %b %Y&#39;)}?}
+{?🎧 {stream.languages::join(&#39;, &#39;)}?}
+{?🔞 {stream.message}?}
+{play.icon} {play.label}</textarea>
+        </label>
+        <div class="preview-head">
+          <span class="label-text">Preview</span>
+          <div class="preview-tabs">
+            <button type="button" class="preview-tab" data-sample="film" aria-pressed="true">Film</button>
+            <button type="button" class="preview-tab" data-sample="episode" aria-pressed="false">Episode</button>
+            <button type="button" class="preview-tab" data-sample="video" aria-pressed="false">YouTube video</button>
+          </div>
+        </div>
+        <ul id="format-preview" class="preview" aria-live="polite"></ul>
+        <ul id="format-warnings" class="format-warnings"></ul>
+        <details class="fields-help">
+          <summary>Fields</summary>
+          <table><tr><td><code>{play.icon}</code></td><td>▶️ in the app, 📱 YouTube app, 📺 SmartTube</td></tr><tr><td><code>{play.label}</code></td><td>Play in app, YouTube app or SmartTube</td></tr><tr><td><code>{video.title}</code></td><td>The video&#39;s title on YouTube</td></tr><tr><td><code>{video.channel}</code></td><td>The channel that uploaded it</td></tr><tr><td><code>{video.official}</code></td><td>true for an upload by a YouTube content partner</td></tr><tr><td><code>{video.definition}</code></td><td>HD or SD, all YouTube says</td></tr><tr><td><code>{video.resolution}</code></td><td>4K, 1440p, 1080p, 720p or 480p: YouStream&#39;s estimate, also in stream.resolution as 2160p for 4K</td></tr><tr><td><code>{video.views}</code></td><td>338K</td></tr><tr><td><code>{video.uploaded}</code></td><td>The upload date, 2023-10-16; ::date(&#39;%-d %b %Y&#39;) gives 16 Oct 2023</td></tr><tr><td><code>{video.length}</code></td><td>1h 35m 09s</td></tr><tr><td><code>{video.offset}</code></td><td>How far from the listed runtime: −51s, +2m 10s or exact</td></tr><tr><td><code>{video.language}</code></td><td>The language it is spoken in</td></tr><tr><td><code>{video.ageRestricted}</code></td><td>true for a video YouTube restricts by age</td></tr><tr><td><code>{video.live}</code></td><td>true while a video is streaming live, which has no length yet</td></tr><tr><td><code>{video.id, video.url}</code></td><td>The video&#39;s id and link</td></tr><tr><td><code>{stream.filename}</code></td><td>The release-style name AIOStreams parses: title, year, episode, HD, WEB-DL, language</td></tr><tr><td><code>{stream.resolution}</code></td><td>720p for HD, 480p for SD: what AIOStreams reads</td></tr><tr><td><code>{stream.quality}</code></td><td>WEB-DL</td></tr><tr><td><code>{stream.duration}</code></td><td>The length in milliseconds; ::time(&#39;[%-Hh ]%-Mm %Ss&#39;) gives 1h 35m 09s</td></tr><tr><td><code>{stream.languages}</code></td><td>The language as a list, also as languageEmojis, languageCodes and smallLanguageCodes</td></tr><tr><td><code>{stream.seasonEpisode}</code></td><td>S01 and E03 for an episode; ::join(&#39;&#39;) gives S01E03</td></tr><tr><td><code>{stream.type}</code></td><td>youtube for in-app rows, external for the others</td></tr><tr><td><code>{stream.age}</code></td><td>How long ago it was uploaded: 365d</td></tr><tr><td><code>{stream.message}</code></td><td>A note, such as that a video is age-restricted</td></tr><tr><td><code>{metadata.title, metadata.year}</code></td><td>The film or show the stream was found for; empty for a YouTube video opened from a catalog or search</td></tr><tr><td><code>{metadata.episodeTitle}</code></td><td>The episode&#39;s own title</td></tr><tr><td><code>{addon.name}</code></td><td>YouStream</td></tr></table>
+          <p class="hint">Every field AIOStreams documents works too; those YouTube has nothing for, such as sizes and seeders, are empty.
+          AIOStreams itself reads each stream's resolution, quality, year, episode and language from the release name,
+          so its filters and sorting work the same whatever these templates say.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="panel" data-tab="catalogs" aria-labelledby="h-catalogs" hidden>
+      <h2 class="panel-title" id="h-catalogs">Catalogs</h2>
+      <p class="panel-lead">YouTube in your app: a row of YouTube's own results when you search, and rows of your own on the home screen, <strong>in this order</strong>. A video you open from one plays the ways you choose under Playback, and one you save to your library is listed under the type <strong>youtube</strong>.</p>
+      <div class="card" id="youtube-card">
+        <h3>Search row</h3>
+        <div class="row-box">
+          <label class="check"><input type="checkbox" id="yt-search" checked />
+            <span><strong>Search YouTube</strong><em>Your app's search shows a row of YouTube's own results, live. Each search costs one of your 100 a day, so YouStream waits until you stop typing and skips anything under 3 letters.</em></span></label>
+        </div>
+        <div class="grid-2" style="margin-top:10px">
+          <label class="field">
+            <span class="label-text">Order search results by</span>
+            <select id="search-sort"><option value="relevance" selected>Most relevant</option><option value="date">Newest</option><option value="viewCount">Most viewed</option><option value="rating">Top rated</option></select>
+          </label>
+        </div>
+        <div class="field">
+          <span class="label-text">Video length</span>
+          <div id="search-length" data-length="any"></div>
+        </div>
+        <label class="field">
+          <span class="label-text">SafeSearch</span>
+          <select id="safe-search"><option value="moderate" selected>Moderate (YouTube&#39;s default)</option><option value="strict">Strict</option><option value="none">Off</option></select>
+        </label>
+        <div class="hint">When you search in your app, a row of YouTube's own results comes with the rest. SafeSearch applies to it and to your search catalogs below.</div>
+      </div>
+
+
+      <div class="card">
+        <h3>Catalogs</h3>
+        <p class="hint cat-lead">Your app shows them in this order. Use the arrows to rearrange them, and the pencil to rename one.
+          With <strong>Show in Home</strong> on, a catalog is on Stremio's and Nuvio's home screen as well as in Discover; turned off, it's in Discover only.</p>
+        <div id="catalog-list"></div>
+      </div>
+
+      <div class="card">
+        <h3>Add a new catalog</h3>
+        <p class="hint cat-lead">Choose where its videos come from, then type the search or paste the playlist or channel.</p>
+        <div class="add-row source-row">
+          <select id="catalog-source" aria-label="Where the catalog's videos come from"><option value="search" selected>YouTube search</option><option value="playlist">YouTube playlist</option><option value="channel">YouTube channel</option></select>
+          <input type="text" id="catalog-input" maxlength="500" placeholder="A search, such as lofi hip hop" aria-label="What to search YouTube for" spellcheck="false" />
+          <button type="button" class="add-btn" id="catalog-add">Add</button>
+        </div>
+        <div class="hint" id="catalog-note" role="status"></div>
+        <span class="sub-label">Trending in your country</span>
+        <div class="chips" id="trending-chips"></div>
+      </div>
+
+
+      <div class="card">
+        <h3>Catalog refresh</h3>
+        <div class="field">
+          <span class="label-text">Refresh catalogs every</span>
+          <div class="inline-inputs">
+            <input type="number" id="refresh-value" min="0" step="any" inputmode="decimal" value="2" aria-label="Refresh catalogs every" />
+            <select id="refresh-unit" aria-label="Refresh unit"><option value="m">minutes</option><option value="h" selected>hours</option><option value="d">days</option></select>
+          </div>
+        </div>
+        <div class="hint">
+          A search catalog costs one of your 100 daily searches each time it refreshes; a channel, a playlist or a
+          Trending row costs almost nothing. A row refreshes only when your app shows it after this long: every
+          2 hours unless you change it, and at most every 30 minutes. YouTube's terms let a
+          server keep its data 30 days at most, so anything longer refreshes then.
+          <span id="quota-note"></span>
+        </div>
+      </div>
+    </section>
+  </form>
+
+    <section class="panel" data-tab="account" aria-labelledby="h-account" hidden>
+      <h2 class="panel-title" id="h-account">Account</h2>
+      <p class="panel-lead">Your profile, your keys, backups, and your password and install link.</p>
+
+  <div class="card" id="profile-card">
+    <h3>Your profile</h3>
+    <p class="signed-in"><span class="dot" aria-hidden="true"></span>Signed in on this device</p>
+    <span class="label-text">Profile ID</span>
+    <div class="id-row">
+      <code id="profile-id">@ID@</code>
+      <button type="button" class="ghost-btn" id="profile-id-copy">Copy</button>
+    </div>
+    <div class="hint">What you sign in with on another device, with your password. On its own it opens nothing.</div>
+    <div class="btn-row">
+      <button type="button" class="ghost-btn" id="signout-btn" aria-expanded="false" aria-controls="signout-panel">Sign out</button>
+    </div>
+    <div id="signout-panel" class="signout-panel" hidden>
+      <label class="check"><input type="checkbox" id="signout-all" />
+        <span><strong>Sign out on all devices</strong><em>Every phone and computer signed in to this profile will have to sign in again. Your install link keeps working.</em></span></label>
+      <div class="btn-row">
+        <button type="button" class="danger-btn" id="signout-confirm">Sign out</button>
+        <button type="button" class="ghost-btn" id="signout-cancel">Cancel</button>
+      </div>
+      <div class="msg" id="signout-msg" role="alert" hidden></div>
+    </div>
+  </div>
+
+      <div class="card" id="keys-card">
+        <h3>Keys</h3>
+        <p class="lead">
+          YouStream searches YouTube with your own key, which is free. A key can search 100 times a day.
+          A search is spent the first time a title is looked up, and nothing is spent after that for a day
+          (three hours for a release of the last month), however often it is opened again.
+        </p>
+
+        <div class="key-row">
+          <input type="password" id="youtube-key" class="key-input" form="config-form" placeholder="AIza..." value="" aria-label="YouTube API key" autocomplete="off" spellcheck="false" />
+          <button type="button" class="key-toggle" data-for="youtube-key" title="Show key" aria-label="Show YouTube API key" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><line class="eye-slash" x1="3.5" y1="20.5" x2="20.5" y2="3.5"/></svg></button>
+        </div>
+        <p class="msg" id="key-status" role="status" hidden></p>
+        <details class="fold" open>
+          <summary>How to get one</summary>
+          <div class="hint">
+            <ol>
+              <li>Open the <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a> page in Google Cloud, pick or create a project, and press <strong>Enable</strong>.</li>
+              <li>Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a>, then <strong>Create credentials &rarr; API key</strong>.</li>
+              <li>Leave <strong>Application restrictions</strong> at <strong>None</strong>: this server makes the calls, not your browser. Limiting the key to the YouTube Data API v3 is fine.</li>
+            </ol>
+            With a profile, your key is kept on this server, encrypted, and only your password or your install link opens it; without one, it lives only inside your install link (see the <a href="/terms" target="_blank" rel="noopener">privacy policy</a>).
+          </div>
+        </details>
+        <span class="sub-label">TMDB key <span class="chip">optional</span></span>
+        <p class="lead">
+          Lets YouStream read the <code>tmdb:</code> ids Nuvio uses for some titles, and adds TMDB's cast
+          lists and other names to the evidence a match needs.
+        </p>
+
+        <div class="key-row">
+          <input type="password" id="tmdb-key" class="key-input" form="config-form" placeholder="API key or Read Access Token" value="" aria-label="TMDB key" autocomplete="off" spellcheck="false" />
+          <button type="button" class="key-toggle" data-for="tmdb-key" title="Show key" aria-label="Show TMDB key" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><line class="eye-slash" x1="3.5" y1="20.5" x2="20.5" y2="3.5"/></svg></button>
+        </div>
+        <div class="hint">Optional. Get one free under <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">TMDB settings &rarr; API</a>; either the API key or the Read Access Token works.</div>
+      </div>
+
+
+  <div class="card" id="backups-card">
+    <h3>Backups</h3>
+    <p class="lead">Save your settings to a file, or fill the form from one. An import is only saved when you save.</p>
+    <label class="check"><input type="checkbox" id="export-no-keys" checked />
+      <span><strong>Leave my keys out of the file</strong><em>Your YouTube and TMDB keys. Importing a file without keys keeps the keys already filled in.</em></span></label>
+    <div class="btn-row">
+      <button type="button" class="ghost-btn" id="export-btn">Export settings</button>
+      <button type="button" class="ghost-btn" id="import-btn">Import settings</button>
+      <input type="file" id="import-file" accept="application/json,.json" hidden />
+    </div>
+    <div class="msg" id="backup-msg" role="alert" hidden></div>
+  </div>
+
+  <details class="card" id="security-card">
+    <summary>Profile and security</summary>
+    <div class="sec">
+      <h4>Change your password</h4>
+      <p class="lead">Signs out every other device. Your install link stays the same.</p>
+
+        <label class="field" for="pw-current"><span class="label-text">Current password</span>
+        <div class="key-row">
+          <input type="password" id="pw-current" autocomplete="current-password" placeholder="" spellcheck="false" autocapitalize="none" />
+          <button type="button" class="key-toggle" data-for="pw-current" data-what="password" title="Show password" aria-label="Show current password" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><line class="eye-slash" x1="3.5" y1="20.5" x2="20.5" y2="3.5"/></svg></button>
+        </div></label>
+
+        <label class="field" for="pw-new"><span class="label-text">New password (at least 8 characters)</span>
+        <div class="key-row">
+          <input type="password" id="pw-new" autocomplete="new-password" placeholder="" spellcheck="false" autocapitalize="none" />
+          <button type="button" class="key-toggle" data-for="pw-new" data-what="password" title="Show password" aria-label="Show new password (at least 8 characters)" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><line class="eye-slash" x1="3.5" y1="20.5" x2="20.5" y2="3.5"/></svg></button>
+        </div></label>
+
+        <label class="field" for="pw-new2"><span class="label-text">The new password again</span>
+        <div class="key-row">
+          <input type="password" id="pw-new2" autocomplete="new-password" placeholder="" spellcheck="false" autocapitalize="none" />
+          <button type="button" class="key-toggle" data-for="pw-new2" data-what="password" title="Show password" aria-label="Show the new password again" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><line class="eye-slash" x1="3.5" y1="20.5" x2="20.5" y2="3.5"/></svg></button>
+        </div></label>
+      <button type="button" class="ghost-btn" id="pw-btn">Change password</button>
+      <div class="msg" id="pw-msg" role="alert" hidden></div>
+    </div>
+    <div class="sec">
+      <h4>Replace your install link</h4>
+      <p class="lead">If your link got out. The old link stops working at once, so install YouStream again with the new one wherever you use it.</p>
+
+        <label class="field" for="link-password"><span class="label-text">Password</span>
+        <div class="key-row">
+          <input type="password" id="link-password" autocomplete="current-password" placeholder="" spellcheck="false" autocapitalize="none" />
+          <button type="button" class="key-toggle" data-for="link-password" data-what="password" title="Show password" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><line class="eye-slash" x1="3.5" y1="20.5" x2="20.5" y2="3.5"/></svg></button>
+        </div></label>
+      <button type="button" class="ghost-btn" id="link-btn">Replace install link</button>
+      <div class="msg" id="link-msg" role="alert" hidden></div>
+    </div>
+    <div class="sec">
+      <h4>Delete your profile</h4>
+      <p class="lead">Deletes your settings from this server, and your install link stops working. Export your settings first if you may want them again.</p>
+
+        <label class="field" for="delete-password"><span class="label-text">Password</span>
+        <div class="key-row">
+          <input type="password" id="delete-password" autocomplete="current-password" placeholder="" spellcheck="false" autocapitalize="none" />
+          <button type="button" class="key-toggle" data-for="delete-password" data-what="password" title="Show password" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><line class="eye-slash" x1="3.5" y1="20.5" x2="20.5" y2="3.5"/></svg></button>
+        </div></label>
+      <label class="check"><input type="checkbox" id="delete-sure" /><span><strong>Yes, delete my profile</strong></span></label>
+      <button type="button" class="danger-btn" id="delete-btn">Delete profile</button>
+      <div class="msg" id="delete-msg" role="alert" hidden></div>
+    </div>
+  </details>
+      <footer class="about">
+      <a href="https://github.com/deejay189393/YouStream" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        Source code on GitHub
+      </a>
+      <p class="credits">@CREDITS@</p>
+      <p class="disclaimer">YouStream links to videos hosted on YouTube; it does not host, store or download any video. YouTube is a trademark of Google LLC. YouStream is not affiliated with or endorsed by YouTube, Google, Stremio or Nuvio. <a href="/terms">Terms of use and privacy</a></p>
+    </footer>
+    </section>
+
+  </main>
+</div>
+  <div class="toasts" aria-live="polite">
+    <p id="error" style="display:none" role="alert" title="Dismiss"></p>
+    <p class="msg" id="save-status" role="status" hidden></p>
+  </div>
+  <div class="action-bar" id="save-bar" hidden><span>Unsaved changes</span><button type="button" class="ghost-btn" id="save-bar-discard">Discard</button><button type="button" class="primary" id="save-bar-btn">Save</button></div>
+</div>
+
+<script type="application/json" id="page-data">{"baseUrl":"@BASE@","isReconfigure":true,"playbackVersion":1,"marginUnits":{"s":{"label":"seconds","max":7200},"m":{"label":"minutes","max":120},"%":{"label":"%","max":100}},"defaultMargins":{"movieMargin":{"value":10,"unit":"m"},"partnerMovieMargin":{"value":20,"unit":"%"},"episodeMargin":{"value":90,"unit":"s"},"typicalMargin":{"value":30,"unit":"%"}},"defaultExclude":["trailer","teaser","promo","sneak peek","reaction","react","reacts","reacting","review","explain","explained","explanation","explaine","recap","breakdown","analysis","commentary","commentry","behind the scenes","making of","bloopers","interview","podcast","spoof","parody","fan made","fanmade","fan film","gameplay","walkthrough","cutscenes","jukebox","soundtrack","ost","lyrics","amv","edit","shorts","in minutes","summary","summarized","ending explained","theory","theories","best scenes","deleted scenes","compilation","revisit","rewind","watching","watch along","watchalong","watch party","discussion","fact","best of","album","r&f","script reading","table read","ambience","ambient","audiobook","audio book","pocket fm","details","rifftrax","abridged","ytp","meme","ai generated","full story","game movie","fandub","critique","critica","resena","recensione","reaccion","reacao","explicacion","explicado","resumen","resumo"],"defaultExcludeDescription":["fan movie","fan film","fanmade","fan made","in this video","in this youtube video","is video mein","is video me","iss video mein","we delve","we will discuss","we discuss","we explore","all rights belong","do not own","dont own","not monetized","section 107","fair use","copyright disclaimer","gameplay","game movie","cutscenes","troll","critique","video essay","we analyze","we analyse","we examine","this breakdown","in depth analysis","not a movie","not the full movie","just a movie review","just a review","only do reviews","never show the full movie"],"defaultMovieQuery":"{title} {year} full movie {language}","defaultEpisodeQuery":"{title} {s00e00}","defaultMaxResults":5,"maxResultsLimit":20,"defaultMinViews":1000,"maxMinViews":100000000,"profile":{"mode":"profile","usable":true,"id":"@ID@","imported":false,"passwordMin":8}}</script>
+<script type="application/json" id="youtube-data">{"catalogs":[],"sorts":[{"id":"relevance","label":"Most relevant","short":""},{"id":"date","label":"Newest","short":"Newest"},{"id":"viewCount","label":"Most viewed","short":"Most viewed"},{"id":"rating","label":"Top rated","short":"Top rated"}],"lengthRanges":[{"id":"under4","label":"Under 4","min":0,"max":239,"from":0,"to":4},{"id":"4to20","label":"4–20","min":240,"max":1200,"from":4,"to":20},{"id":"20to60","label":"20–60","min":1201,"max":3600,"from":20,"to":60},{"id":"over60","label":"Over 60","min":3601,"max":null,"from":60,"to":null}],"youtubeLengths":[{"id":"short","ranges":["under4"]},{"id":"medium","ranges":["4to20"]},{"id":"long","ranges":["20to60","over60"]}],"maxLengthMinutes":1440,"maxName":80,"periods":[{"id":"any","label":"Any time","short":""},{"id":"day","label":"Today","short":"Today"},{"id":"week","label":"This week","short":"This week"},{"id":"month","label":"This month","short":"This month"},{"id":"year","label":"This year","short":"This year"}],"types":[{"id":"videos","label":"Videos","short":"Videos","inner":"videos"},{"id":"shorts","label":"Shorts","short":"Shorts","inner":"Shorts"},{"id":"live","label":"Live streams","short":"Live","inner":"live"}],"channelTypes":["videos"],"channelSorts":[{"id":"date","label":"Newest","short":""},{"id":"viewCount","label":"Most viewed","short":"Most viewed"}],"filterModes":[{"id":"include","label":"Only videos mentioning"},{"id":"exclude","label":"Hide videos mentioning"}],"filterScopes":[{"id":"all","label":"In the title, channel or description"},{"id":"title","label":"In the title or channel only"}],"maxFilterWords":20,"maxFilterWord":60,"trending":[{"id":"all","label":"Trending","chip":"Trending"},{"id":"music","label":"Trending Music","chip":"Music"},{"id":"gaming","label":"Trending Gaming","chip":"Gaming"},{"id":"film","label":"Trending Film & Animation","chip":"Film & Animation"},{"id":"entertainment","label":"Trending Entertainment","chip":"Entertainment"},{"id":"sports","label":"Trending Sports","chip":"Sports"},{"id":"news","label":"Trending News","chip":"News"},{"id":"comedy","label":"Trending Comedy","chip":"Comedy"},{"id":"science","label":"Trending Science & Technology","chip":"Science & Tech"},{"id":"education","label":"Trending Education","chip":"Education"},{"id":"howto","label":"Trending Howto & Style","chip":"Howto & Style"}],"sources":[{"id":"search","label":"YouTube search","placeholder":"A search, such as lofi hip hop","prompt":"What to search YouTube for"},{"id":"playlist","label":"YouTube playlist","placeholder":"A playlist's link or ID","prompt":"A YouTube playlist's link or ID"},{"id":"channel","label":"YouTube channel","placeholder":"A channel's link or @handle","prompt":"A YouTube channel's link or @handle"}],"maxCatalogs":20,"maxQuery":100,"refreshUnits":{"m":{"label":"minutes","ms":60000},"h":{"label":"hours","ms":3600000},"d":{"label":"days","ms":86400000}},"defaultRefresh":{"value":2,"unit":"h"},"minRefresh":{"value":30,"unit":"m"}}</script>
+<script type="application/json" id="format-data">{"presets":{"youstream":{"label":"YouStream","name":"{play.icon} {addon.name} {video.resolution}","description":"{?{metadata.type::=series[\"📡\"||\"🍿\"]} {metadata.title}{? ({metadata.year})?}{? • {stream.seasonEpisode::join('')}?}{? • {metadata.episodeTitle}?}?}\n🎬 {video.title}\n🎞️ {video.resolution}{? • ⏱️ {stream.duration::time('[%-Hh ]%-Mm %Ss')}?}{video.live::istrue[\" • 🔴 Live\"||\"\"]}{? ({video.offset})?}\n📺 {video.channel}{? • 👁 {video.views}?}{? • 📅 {video.uploaded::date('%-d %b %Y')}?}\n{?🎧 {stream.languages::join(', ')}?}\n{?🔞 {stream.message}?}\n{play.icon} {play.label}"},"compact":{"label":"Compact","name":"{addon.name} {video.resolution}","description":"{play.icon} {video.title}\n{?⏱️ {stream.duration::time('[%-Hh ]%-Mm')}?}{video.live::istrue[\"🔴 Live\"||\"\"]}{? • 👁 {video.views}?}{? • 🎧 {stream.languages::join(', ')}?}{video.ageRestricted::istrue[\" • 🔞 18+\"||\"\"]}"},"tamtaro":{"label":"Tamtaro style","name":"{stream.resolution::replace('2160p','4K')::replace('1440p','2K')::replace('p','P')}{stream.type::=youtube[\" ⁽ʸᵗ⁾\"||\" ⁽ᵉˣᵗ⁾\"]}\n  〈{stream.quality::title}〉","description":"{?✎  {metadata.title::title::truncate(25)}{? ({metadata.year})?}{?  {stream.seasonEpisode::join('·')::replace('E','ᴇ')::replace('S','s')::translate('0123456789','₀₁₂₃₄₅₆₇₈₉')}?}?}\n▦  {?{video.uploaded::date('%-d %b %Y')}  ▪  ?}{video.channel::smallcaps}\n{?⛿ {stream.smallLanguageCodes::join(' · ')}?}\n{?»  {stream.message::smallcaps}?}\n{play.icon} {play.label::smallcaps}"},"classic":{"label":"Classic (Torrentio)","name":"{addon.name}\n{video.resolution}","description":"{stream.filename}\n{?👁 {video.views} ?}{?⏱️ {stream.duration::time('[%-Hh ]%-Mm')} ?}{video.live::istrue[\"🔴 Live \"||\"\"]}⚙️ {video.channel}\n{?{stream.languageEmojis::join(' / ')}?}\n{play.icon} {play.label}"}},"defaultFormat":"youstream","languages":[{"name":"Arabic","code":"ar","flag":"🇸🇦"},{"name":"Bangla","code":"bn","flag":"🇧🇩"},{"name":"Chinese","code":"zh","flag":"🇨🇳"},{"name":"Dutch","code":"nl","flag":"🇳🇱"},{"name":"English","code":"en","flag":"🇬🇧"},{"name":"Filipino","code":"fil","flag":""},{"name":"French","code":"fr","flag":"🇫🇷"},{"name":"German","code":"de","flag":"🇩🇪"},{"name":"Gujarati","code":"gu","flag":""},{"name":"Hindi","code":"hi","flag":"🇮🇳"},{"name":"Indonesian","code":"id","flag":"🇮🇩"},{"name":"Italian","code":"it","flag":"🇮🇹"},{"name":"Japanese","code":"ja","flag":"🇯🇵"},{"name":"Kannada","code":"kn","flag":""},{"name":"Korean","code":"ko","flag":"🇰🇷"},{"name":"Malayalam","code":"ml","flag":""},{"name":"Marathi","code":"mr","flag":""},{"name":"Polish","code":"pl","flag":"🇵🇱"},{"name":"Portuguese","code":"pt","flag":"🇵🇹"},{"name":"Punjabi","code":"pa","flag":""},{"name":"Russian","code":"ru","flag":"🇷🇺"},{"name":"Spanish","code":"es","flag":"🇪🇸"},{"name":"Tamil","code":"ta","flag":""},{"name":"Telugu","code":"te","flag":""},{"name":"Thai","code":"th","flag":"🇹🇭"},{"name":"Turkish","code":"tr","flag":""},{"name":"Urdu","code":"ur","flag":""},{"name":"Vietnamese","code":"vi","flag":"🇻🇳"}],"maxName":300,"maxDescription":1500,"samples":{"film":{"config":{"addonName":"YouStream"},"addon":{"name":"YouStream","presetId":"youstream","manifestUrl":null},"service":{"id":null,"shortName":null,"name":null,"cached":null},"play":{"id":"app","label":"Play in app","icon":"▶️"},"video":{"id":"aaaaaaaaaaa","url":"https://www.youtube.com/watch?v=aaaaaaaaaaa","title":"Example Film (1968) | Full Movie | Restored","channel":"Classic Films","official":true,"ageRestricted":false,"definition":"HD","resolution":"1080p","views":"338K","viewCount":338000,"uploaded":"2023-10-16","length":"1h 35m 09s","offset":"−51s","offsetSeconds":-51,"language":"English","live":false},"stream":{"type":"youtube","proxied":false,"library":false,"idMatched":false,"indexer":"YouTube","message":null,"infoHash":null,"filename":"Example Film (1968) 1080p WEB-DL English","folderName":null,"size":null,"folderSize":null,"bitrate":null,"duration":5709000,"container":null,"extension":null,"quality":"WEB-DL","resolution":"1080p","visualTags":[],"encode":null,"network":null,"hasChapters":false,"audioTags":[],"audioChannels":[],"audioTracks":[],"languages":["English"],"languageEmojis":["🇬🇧"],"languageCodes":["EN"],"smallLanguageCodes":["ᴇɴ"],"uLanguages":[],"uLanguageEmojis":[],"uLanguageCodes":[],"uSmallLanguageCodes":[],"dubbed":false,"subtitles":[],"subtitleEmojis":[],"subtitleCodes":[],"smallSubtitleCodes":[],"uSubtitles":[],"uSubtitleEmojis":[],"uSubtitleCodes":[],"uSmallSubtitleCodes":[],"subtitleTracks":[],"subbed":false,"mediaInfoQuality":null,"title":"Example Film","year":"1968","country":null,"date":null,"releaseGroup":null,"site":null,"editions":[],"repack":false,"proper":false,"regraded":false,"uncensored":false,"unrated":false,"upscaled":false,"seasonPack":false,"seasons":[],"formattedSeasons":null,"folderSeasons":[],"formattedFolderSeasons":null,"episodes":[],"formattedEpisodes":null,"folderEpisodes":[],"formattedFolderEpisodes":null,"seasonEpisode":[],"episodeTitle":null,"seeders":null,"private":false,"freeleech":false,"age":"1124d","ageHours":27000,"seadex":false,"seadexBest":false,"regexMatched":null,"rankedRegexMatched":[],"regexScore":null,"nRegexScore":null,"seScore":null,"nSeScore":null,"seMatched":null,"rseMatched":[],"preloading":false},"metadata":{"queryType":"movie","type":"movie","isAnime":false,"title":"Example Film","titles":["Example Film"],"year":1968,"yearEnd":null,"runtime":96,"episodeRuntime":null,"genres":[],"originalLanguage":null,"country":null,"season":null,"episode":null,"absoluteEpisode":null,"relativeAbsoluteEpisode":null,"episodeTitle":null,"episodeTitles":[],"latestSeason":null,"daysSinceRelease":21228,"daysSinceFirstAired":null,"daysSinceLastAired":null,"hasNextEpisode":null,"daysUntilNextEpisode":null,"anilistId":null,"malId":null,"hasSeaDex":false},"user":{"languages":[],"subtitles":[],"resolutions":[],"qualities":[],"visualTags":[],"audioTags":[],"audioChannels":[],"encodes":[],"streamTypes":[],"releaseGroups":[],"keywords":[]}},"episode":{"config":{"addonName":"YouStream"},"addon":{"name":"YouStream","presetId":"youstream","manifestUrl":null},"service":{"id":null,"shortName":null,"name":null,"cached":null},"play":{"id":"app","label":"Play in app","icon":"▶️"},"video":{"id":"bbbbbbbbbbb","url":"https://www.youtube.com/watch?v=bbbbbbbbbbb","title":"Example Show | S01E03 - The Exam","channel":"Indie Series","official":true,"ageRestricted":false,"definition":"HD","resolution":"4K","views":"5.1M","viewCount":5100000,"uploaded":"2019-04-30","length":"36m 51s","offset":"−1m 09s","offsetSeconds":-69,"language":"Hindi","live":false},"stream":{"type":"youtube","proxied":false,"library":false,"idMatched":false,"indexer":"YouTube","message":null,"infoHash":null,"filename":"Example Show (2019) S01E03 2160p WEB-DL Hindi","folderName":null,"size":null,"folderSize":null,"bitrate":null,"duration":2211000,"container":null,"extension":null,"quality":"WEB-DL","resolution":"2160p","visualTags":[],"encode":null,"network":null,"hasChapters":false,"audioTags":[],"audioChannels":[],"audioTracks":[],"languages":["Hindi"],"languageEmojis":["🇮🇳"],"languageCodes":["HI"],"smallLanguageCodes":["ʜɪ"],"uLanguages":[],"uLanguageEmojis":[],"uLanguageCodes":[],"uSmallLanguageCodes":[],"dubbed":false,"subtitles":[],"subtitleEmojis":[],"subtitleCodes":[],"smallSubtitleCodes":[],"uSubtitles":[],"uSubtitleEmojis":[],"uSubtitleCodes":[],"uSmallSubtitleCodes":[],"subtitleTracks":[],"subbed":false,"mediaInfoQuality":null,"title":"Example Show","year":"2019","country":null,"date":null,"releaseGroup":null,"site":null,"editions":[],"repack":false,"proper":false,"regraded":false,"uncensored":false,"unrated":false,"upscaled":false,"seasonPack":false,"seasons":[1],"formattedSeasons":"S01","folderSeasons":[],"formattedFolderSeasons":null,"episodes":[3],"formattedEpisodes":"E03","folderEpisodes":[],"formattedFolderEpisodes":null,"seasonEpisode":["S01","E03"],"episodeTitle":null,"seeders":null,"private":false,"freeleech":false,"age":"2754d","ageHours":66109.5,"seadex":false,"seadexBest":false,"regexMatched":null,"rankedRegexMatched":[],"regexScore":null,"nRegexScore":null,"seScore":null,"nSeScore":null,"seMatched":null,"rseMatched":[],"preloading":false},"metadata":{"queryType":"series","type":"series","isAnime":false,"title":"Example Show","titles":["Example Show"],"year":2019,"yearEnd":null,"runtime":null,"episodeRuntime":38,"genres":[],"originalLanguage":null,"country":null,"season":1,"episode":3,"absoluteEpisode":null,"relativeAbsoluteEpisode":null,"episodeTitle":"The Exam","episodeTitles":["The Exam"],"latestSeason":null,"daysSinceRelease":2755,"daysSinceFirstAired":null,"daysSinceLastAired":null,"hasNextEpisode":null,"daysUntilNextEpisode":null,"anilistId":null,"malId":null,"hasSeaDex":false},"user":{"languages":[],"subtitles":[],"resolutions":[],"qualities":[],"visualTags":[],"audioTags":[],"audioChannels":[],"encodes":[],"streamTypes":[],"releaseGroups":[],"keywords":[]}},"video":{"config":{"addonName":"YouStream"},"addon":{"name":"YouStream","presetId":"youstream","manifestUrl":null},"service":{"id":null,"shortName":null,"name":null,"cached":null},"play":{"id":"app","label":"Play in app","icon":"▶️"},"video":{"id":"ccccccccccc","url":"https://www.youtube.com/watch?v=ccccccccccc","title":"How Example Engines Work","channel":"Example Science","official":false,"ageRestricted":false,"definition":"HD","resolution":"1080p","views":"1.2M","viewCount":1200000,"uploaded":"2025-03-14","length":"12m 34s","offset":null,"offsetSeconds":null,"language":"English","live":false},"stream":{"type":"youtube","proxied":false,"library":false,"idMatched":false,"indexer":"YouTube","message":null,"infoHash":null,"filename":"How Example Engines Work 1080p WEB-DL English","folderName":null,"size":null,"folderSize":null,"bitrate":null,"duration":754000,"container":null,"extension":null,"quality":"WEB-DL","resolution":"1080p","visualTags":[],"encode":null,"network":null,"hasChapters":false,"audioTags":[],"audioChannels":[],"audioTracks":[],"languages":["English"],"languageEmojis":["🇬🇧"],"languageCodes":["EN"],"smallLanguageCodes":["ᴇɴ"],"uLanguages":[],"uLanguageEmojis":[],"uLanguageCodes":[],"uSmallLanguageCodes":[],"dubbed":false,"subtitles":[],"subtitleEmojis":[],"subtitleCodes":[],"smallSubtitleCodes":[],"uSubtitles":[],"uSubtitleEmojis":[],"uSubtitleCodes":[],"uSmallSubtitleCodes":[],"subtitleTracks":[],"subbed":false,"mediaInfoQuality":null,"title":"How Example Engines Work","year":null,"country":null,"date":null,"releaseGroup":null,"site":null,"editions":[],"repack":false,"proper":false,"regraded":false,"uncensored":false,"unrated":false,"upscaled":false,"seasonPack":false,"seasons":[],"formattedSeasons":null,"folderSeasons":[],"formattedFolderSeasons":null,"episodes":[],"formattedEpisodes":null,"folderEpisodes":[],"formattedFolderEpisodes":null,"seasonEpisode":[],"episodeTitle":null,"seeders":null,"private":false,"freeleech":false,"age":"609d","ageHours":14625,"seadex":false,"seadexBest":false,"regexMatched":null,"rankedRegexMatched":[],"regexScore":null,"nRegexScore":null,"seScore":null,"nSeScore":null,"seMatched":null,"rseMatched":[],"preloading":false},"metadata":{"queryType":"youtube","type":"youtube","isAnime":false,"title":null,"titles":[],"year":null,"yearEnd":null,"runtime":null,"episodeRuntime":null,"genres":[],"originalLanguage":null,"country":null,"season":null,"episode":null,"absoluteEpisode":null,"relativeAbsoluteEpisode":null,"episodeTitle":null,"episodeTitles":[],"latestSeason":null,"daysSinceRelease":null,"daysSinceFirstAired":null,"daysSinceLastAired":null,"hasNextEpisode":null,"daysUntilNextEpisode":null,"anilistId":null,"malId":null,"hasSeaDex":false},"user":{"languages":[],"subtitles":[],"resolutions":[],"qualities":[],"visualTags":[],"audioTags":[],"audioChannels":[],"encodes":[],"streamTypes":[],"releaseGroups":[],"keywords":[]}}},"play":{"app":{"id":"app","label":"Play in app","icon":"▶️"},"youtube":{"id":"youtube","label":"YouTube app","icon":"📱"},"smarttube":{"id":"smarttube","label":"SmartTube","icon":"📺"}}}</script>
+<script type="application/json" id="instance-data">@DATA@</script>
+<script src="/configure.js?v=bfbc3e7c0b0c8314" defer></script>
+</body>
+</html>

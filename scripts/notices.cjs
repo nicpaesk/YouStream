@@ -8,7 +8,6 @@ for (const dep of deps.packages.filter((d) => d.source)) {
   const name = dep.name + " " + dep.version;
   const dir = path.dirname(dep.manifest_path);
   const files = fs.readdirSync(dir).filter((f) => /^(license|copyright|notice)/i.test(f));
-  if (dep.name === "rquickjs-sys") files.push("quickjs/LICENSE");
   if (dep.name === "libmimalloc-sys") files.push("c_src/mimalloc/v3/LICENSE");
   console.log(name, dep.license || "", dep.repository || "");
   for (const file of files) {

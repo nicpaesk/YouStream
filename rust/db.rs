@@ -70,7 +70,7 @@ impl Db {
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;")?;
         let tx = db.transaction()?;
-        tx.execute_batch(include_str!(concat!(env!("OUT_DIR"), "/profiles.sql")))?;
+        tx.execute_batch(include_str!("assets/profiles.sql"))?;
         let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&config.secret)?;
         mac.update(b"youstream profiles");
         let fingerprint = hex::encode(mac.finalize().into_bytes());

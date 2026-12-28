@@ -25,6 +25,13 @@ pub struct Datasets {
     anime: RwLock<AnimeIndex>,
 }
 impl Datasets {
+    pub fn ready(&self, films: bool) -> bool {
+        if films {
+            !self.films.read().is_empty()
+        } else {
+            !self.anime.read().is_empty()
+        }
+    }
     pub fn film(&self, id: Option<&str>) -> Option<u64> {
         let id = id?.strip_prefix("tt")?.parse().ok()?;
         let index = self.films.read();

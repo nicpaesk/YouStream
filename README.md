@@ -33,36 +33,74 @@ downloaded, proxied or re-hosted.
 
 ## Rust server for Whatbox
 
-Rust handles HTTP, provider lookups, candidate filtering, encrypted SQLite
-storage, profiles and response caching. The binary embeds QuickJS for the
-shared matching rules, templates and configuration UI. Identical concurrent
-requests share work. Where Cinemeta already identifies an older film,
-YouTube and TMDB can run in parallel. To include shorter alternate cuts
-when the metadata disagrees, set `PARALLEL_MOVIE_SEARCH=false`.
+The 0.19.0 server runs entirely in Rust, including the matching rules, ranking,
+stream templates and profile configuration. The browser runs the configuration
+page's JavaScript. You can build the server with Cargo alone on a machine with
+a C toolchain, or install the static executable from the
+[Whatbox guide](WHATBOX.md).
 
-The [local benchmark](scripts/bench-rust.mjs) measured these median
-end-to-end times on the same host with the original Node server at
-[`5dd3884`](https://github.com/nicpaesk/YouStream/commit/5dd3884c4c54f581215322c8213bf0b59d3c521e)
-and the Rust musl build.
+Identical requests share work. Eligible searches can start while secondary
+metadata is loading. If a film has a much shorter cut, or a show has episodes
+much shorter than its typical runtime, this can miss shorter uploads. Set
+`PARALLEL_MOVIE_SEARCH=false` or `PARALLEL_EPISODE_SEARCH=false` for those cases.
 
-| Request | Node.js | Rust |
-|---|---:|---:|
-| Uncached movie | 179.72 ms | 144.13 ms |
-| Uncached episode | 217.67 ms | 178.98 ms |
-| 8 simultaneous requests for the same uncached movie | 219.66 ms | 147.94 ms |
-| Cached movie | 5.67 ms | 0.84 ms |
-| 8 simultaneous requests for the same cached movie | 44.73 ms | 3.17 ms |
+The server batches encrypted cache writes, reuses channel statistics and
+keeps rendered stream lists across restarts. At `/configure`, open
+**Streams → Performance and caching** to adjust how long lists are reused,
+whether you see recent results during a refresh, and how long interactive
+search waits after typing.
 
-Both servers used encrypted profiles and SQLite. Loopback providers added
-40 ms per call. The test used 15 trials per uncached case, 200 cached
-requests and 25 cached groups of eight. Each group time includes all eight
-responses. The final uncached group made 18 provider calls on Node and
-4 on Rust. The process memory samples after the test were 154 and 39.7 MiB
-respectively. These are synthetic results. Live network latency, API
-quotas, enabled indexes and server load affect performance.
+### Local performance
 
-Use the [Whatbox guide](WHATBOX.md#performance-and-privacy) for Rust
-settings. Hosting and cache instructions below describe the Node.js server.
+The [comparison](scripts/compare-rust.mjs) used the original
+[Node.js server](https://github.com/nicpaesk/YouStream/commit/5dd3884c4c54f581215322c8213bf0b59d3c521e),
+the [previous Rust server with QuickJS](https://github.com/nicpaesk/YouStream/commit/b9c185933da8cbfce8696e4aef5ac786a0ad576a)
+and the native Rust server. The first seven rows use only a YouTube key with
+default profile settings. The last three also enable TMDB and a third playback option.
+
+| Request or measurement | Node.js | Rust 0.18 | Rust 0.19 |
+|---|---:|---:|---:|
+| Uncached movie | 135.32 ms | 138.71 ms | 129.16 ms |
+| Uncached episode | 172.52 ms | 175.07 ms | 125.70 ms |
+| Eight concurrent requests for the same uncached movie | 163.86 ms | 140.35 ms | 131.19 ms |
+| Movie rebuilt from cached provider data | 4.70 ms | 8.51 ms | 1.55 ms |
+| Cached movie | 4.34 ms | 0.43 ms | 0.51 ms |
+| Eight concurrent requests for the same cached movie | 29.92 ms | 4.76 ms | 2.13 ms |
+| Resident memory after warm requests | 121.3 MiB | 32.0 MiB | 20.9 MiB |
+| Uncached movie with TMDB | 174.95 ms | 143.00 ms | 128.75 ms |
+| Uncached episode with TMDB | 214.12 ms | 179.25 ms | 125.62 ms |
+| Eight concurrent requests for the same cached movie with TMDB | 37.95 ms | 3.69 ms | 4.95 ms |
+
+The largest gains over Rust 0.18 came from rebuilding lists and looking up
+episodes. A single warm request stayed below one millisecond at the median,
+though it took slightly longer on 0.19 with the default profile. Warm bursts
+also varied between the two profiles. The 95th percentile for the default
+uncached movie rose from 146 ms to 167 ms.
+
+Times are medians, including local HTTP and decoding the response. Group times
+end when all eight responses have arrived. Each server used encrypted profiles
+and SQLite, with a 40 ms delay per simulated provider call. The test rotated the
+order of the servers across 15 cold trials after warmup. It also checked 200
+warm requests, 200 requests with rendered-list reuse disabled and 25 warm
+groups. Memory is one Linux RSS sample per server. The comparison checked that
+all three servers returned the same streams and that a request after a graceful
+restart needed no provider calls.
+
+A separate [refresh test](scripts/bench-refresh.mjs) used two native profiles
+and a one-second search lifetime. Across 15 trials the median wait for an expired
+movie was 91.25 ms with synchronous refresh and
+3.97 ms with background refresh. The latter serves the previous matches
+while updating them. Both modes ran one YouTube search per trial.
+
+See the [measurements, including p95](benchmarks/whatbox-0.19.0.json) and
+[reproduction steps](WHATBOX.md#build-from-source). These tests use one
+synthetic movie and one episode on a Linux host. Live providers, network
+latency, enabled indexes and Whatbox load can change the results. The add-on
+returns links and IDs, so these numbers measure finding streams. Playback
+speed depends on the player and YouTube.
+
+Use the [Whatbox guide](WHATBOX.md#performance-and-privacy) for Rust settings.
+The hosting and cache instructions below describe the Node.js server.
 
 ---
 

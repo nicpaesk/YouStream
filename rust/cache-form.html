@@ -1,0 +1,17 @@
+<div class="card">
+  <details id="cache-options">
+    <summary>Performance and caching</summary>
+    <label class="field" for="cache-seconds"><span class="label-text">Reuse stream lists for (seconds)</span>
+      <input id="cache-seconds" type="number" min="0" max="3600" step="1" required value="300" />
+    </label>
+    <div class="hint">Up to one hour. Enter 0 to rebuild the list each time. Saved provider data can still be reused.</div>
+    <label class="check"><input id="cache-stale" type="checkbox" checked />
+      <span><strong>Refresh in the background</strong><em>Show recent matches while refreshing expired results. An upload may have changed since the last search.</em></span>
+    </label>
+    <label class="field" for="search-wait"><span class="label-text">Pause after typing (milliseconds)</span>
+      <input id="search-wait" type="number" min="0" max="5000" step="1" />
+    </label>
+    <div class="hint">Leave blank for the server default. A shorter pause speeds up interactive searches and may spend more of your YouTube quota. Movie and episode lookups start immediately.</div>
+    <p id="host-tmdb" class="hint" hidden>This server provides a TMDB key if you leave yours blank.</p>
+  </details>
+</div>

@@ -1,4 +1,4 @@
-use crate::{ApiError, ApiResult, App, addon, cache::NAMES, db::digest, profiles, settings::var};
+use crate::{ApiError, ApiResult, App, addon, cache::NAMES, db::digest, native, profiles};
 use axum::{
     Json, Router,
     body::Bytes,
@@ -101,15 +101,7 @@ async fn configure(
     {
         profile["done"] = json!(done);
     }
-    let html = app
-        .rules
-        .run(
-            "configure",
-            json!({"baseUrl":app.cfg.base,"existing":existing,"profile":profile,
-        "credits":app.cfg.credits(),"serverTmdb":!app.cfg.tmdb.is_empty()}),
-        )
-        .await?;
-    let mut res = Html(html.as_str().unwrap_or_default().to_owned()).into_response();
+    let mut res = Html(native::configure(&app.cfg, &profile, &existing)).into_response();
     if let Some(cookie) = session.and_then(|s| s.cookie) {
         res.headers_mut()
             .insert(header::SET_COOKIE, cookie.parse().unwrap());
@@ -117,9 +109,7 @@ async fn configure(
     Ok(res)
 }
 async fn terms(State(app): State<Arc<App>>) -> ApiResult<Html<String>> {
-    let html=app.rules.run("terms",json!({"contact":var("CONTACT","https://github.com/nicpaesk/YouStream/issues"),
-        "credits":app.cfg.credits(),"privateCache":true,"profiles":{"enabled":true,"pruneAfterDays":0,"sessionDays":{"remembered":30,"max":90}}})).await?;
-    Ok(Html(html.as_str().unwrap_or_default().to_owned()))
+    Ok(Html(native::terms(&app.cfg)))
 }
 async fn admin(
     State(app): State<Arc<App>>,
@@ -213,19 +203,19 @@ fn assets() -> Router<Arc<App>> {
     asset!(
         "/configure.js",
         "text/javascript; charset=utf-8",
-        include_bytes!(concat!(env!("OUT_DIR"), "/configure.js")),
+        include_bytes!("assets/configure.js"),
         "no-cache"
     );
     asset!(
         "/sw.js",
         "text/javascript; charset=utf-8",
-        include_bytes!(concat!(env!("OUT_DIR"), "/sw.js")),
+        include_bytes!("assets/sw.js"),
         "no-cache"
     );
     asset!(
         "/app.webmanifest",
         "application/manifest+json",
-        include_bytes!(concat!(env!("OUT_DIR"), "/app.webmanifest")),
+        include_bytes!("assets/app.webmanifest"),
         "public, max-age=3600"
     );
     routes

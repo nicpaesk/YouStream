@@ -205,7 +205,8 @@ impl App {
             app: self,
             key: name(&settings["tmdbKey"]).unwrap_or(&self.cfg.tmdb),
             failed: AtomicBool::new(false),
-            movie: None,
+            valid_until: std::sync::atomic::AtomicI64::new(i64::MAX),
+            secondary_tmdb: AtomicBool::new(false),
         }
     }
 }
@@ -216,43 +217,94 @@ fn cinema_year(c: &Value) -> Option<u64> {
         .or_else(|| year(&c["released"]))
 }
 
+/// Rolling time budget for optional providers. Keep essential ID resolution
+/// on the normal network deadline. A missed budget backs off for the next call.
+#[derive(Default)]
+pub struct Timings([std::sync::atomic::AtomicU64; 3]);
+impl App {
+    async fn auxiliary(
+        &self,
+        slot: usize,
+        req: RequestBuilder,
+    ) -> Upstream<(reqwest::StatusCode, Value)> {
+        let timing = &self.timings.0[slot];
+        let avg = timing.load(Ordering::Relaxed);
+        let budget = if avg == 0 {
+            1200
+        } else {
+            (avg * 3 + 100).max(350)
+        };
+        let deadline = budget.min(self.cfg.metadata_timeout);
+        let start = Instant::now();
+        let response =
+            tokio::time::timeout(Duration::from_millis(deadline), self.request(req)).await;
+        let sample = if response.is_err() {
+            deadline
+        } else {
+            start.elapsed().as_millis() as u64
+        };
+        timing.store(
+            if avg == 0 || response.is_err() {
+                sample.max(1)
+            } else {
+                (avg * 7 + sample) / 8
+            },
+            Ordering::Relaxed,
+        );
+        response.map_err(|_| "unavailable")?
+    }
+}
+type Seed = tokio::sync::oneshot::Sender<Value>;
+
 pub struct Lookup<'a> {
     app: &'a App,
     key: &'a str,
     failed: AtomicBool,
-    movie: Option<Arc<Value>>,
+    valid_until: std::sync::atomic::AtomicI64,
+    secondary_tmdb: AtomicBool,
 }
 impl Lookup<'_> {
+    pub fn valid_until(&self) -> i64 {
+        self.valid_until.load(Ordering::Relaxed)
+    }
+    pub fn incomplete(&self) -> bool {
+        self.failed.load(Ordering::Relaxed)
+    }
     // When Cinemeta determines the query unambiguously, reuse that very
     // response to finish resolution while the one YouTube search runs.
-    pub async fn primary_movie(&mut self, id: &Id<'_>) -> Option<Value> {
-        if !self.app.cfg.parallel_movies
-            || id.source != "imdb"
-            || id.episode.is_some()
-            || self.key.is_empty()
-        {
+    fn seed(&self, id: &Id<'_>, c: &Value) -> Option<Value> {
+        let title = name(&c["name"])?;
+        let cr = runtime(&c["runtime"])?;
+        if let Some(episode) = id.episode {
+            if !self.app.cfg.parallel_episodes || cr < 24 * 60 {
+                return None;
+            }
+            let ep = cine_episode(c, id);
+            let released = date(&ep["released"]).or_else(|| date(&ep["firstAired"]))?;
+            let mut seed = json!({"title":title,"year":cinema_year(c),"isEpisode":true,"season":id.season,"episode":episode,"released":released});
+            // This estimate chooses only the YouTube length category. Final
+            // matching always uses the fully resolved episode and margins.
+            durations(&mut seed, Some(cr), None, &[]);
+            return Some(seed);
+        }
+        if !self.app.cfg.parallel_movies || self.key.is_empty() {
             return None;
         }
-        let cine = self.cine(id.id, "movie").await;
-        self.movie = Some(cine.clone());
-        let c = &cine["meta"];
-        let title = name(&c["name"])?;
         let year = cinema_year(c)?;
-        let cr = runtime(&c["runtime"])?;
         let ir = self.app.datasets.film(Some(id.id));
         let mut seed =
             json!({"title":title,"year":year,"released":date(&c["released"]),"isEpisode":false});
         durations(&mut seed, ir.or(Some(cr)), None, &[Some(cr)]);
         Some(seed)
     }
-    pub async fn resolve(&self, id: &Id<'_>, settings: &Value) -> Upstream<Value> {
+    pub async fn resolve(&self, id: &Id<'_>, settings: &Value, seed: Seed) -> Upstream<Value> {
         let title = if id.kind() == "anime" {
             self.anime(id, text(settings, "animeSource") == "kitsu")
                 .await
         } else if id.source == "tmdb" && self.key.is_empty() {
             Value::Null
         } else {
-            self.title(id, text(settings, "region")).await
+            self.title(id, text(settings, "region"), seed).await
         };
         if title.is_null() && self.failed.load(Ordering::Relaxed) {
             Err("unavailable")
@@ -265,7 +317,17 @@ impl Lookup<'_> {
             .app
             .store
             .get("metadata", cache_id, self.app.cfg.metadata, async {
-                let (s, body) = self.app.request(request).await?;
+                let (s, body) = if cache_id.starts_with("https://api.tvmaze.com/") {
+                    self.app.auxiliary(0, request).await?
+                } else if cache_id.starts_with("tvdb:") {
+                    self.app.auxiliary(1, request).await?
+                } else if cache_id.starts_with("tmdb:")
+                    && self.secondary_tmdb.load(Ordering::Relaxed)
+                {
+                    self.app.auxiliary(2, request).await?
+                } else {
+                    self.app.request(request).await?
+                };
                 match s.as_u16() {
                     404 => Ok(Value::Null),
                     401 => Err("unauthorized"),
@@ -275,7 +337,13 @@ impl Lookup<'_> {
             })
             .await;
         match result {
-            Ok((entry, _)) => entry.data,
+            Ok((entry, _)) => {
+                self.valid_until.fetch_min(entry.until, Ordering::Relaxed);
+                if entry.stale.is_some() {
+                    self.failed.store(true, Ordering::Relaxed);
+                }
+                entry.data
+            }
             Err(e) => {
                 self.failed.store(true, Ordering::Relaxed);
                 if e == "unauthorized" && cache_id.starts_with("tvdb:") {
@@ -369,7 +437,7 @@ impl Lookup<'_> {
                     .client
                     .post(self.app.endpoint(&format!("{base}/login")))
                     .json(&payload);
-                let Ok((_, body)) = self.app.request(req).await else {
+                let Ok((_, body)) = self.app.auxiliary(1, req).await else {
                     return Arc::default();
                 };
                 let Some(t) = name(&body["data"]["token"]) else {
@@ -418,7 +486,7 @@ impl Lookup<'_> {
         }
         Default::default()
     }
-    async fn title(&self, id: &Id<'_>, region: &str) -> Value {
+    async fn title(&self, id: &Id<'_>, region: &str, seed: Seed) -> Value {
         let is_ep = id.episode.is_some();
         let by_imdb = id.source == "imdb";
         // Start TVmaze immediately. TMDB and TVDB depend on Cinemeta, but
@@ -426,11 +494,17 @@ impl Lookup<'_> {
         let (cine, tm, season, tv, exact_tv, maze) = if by_imdb {
             let (parts, maze) = tokio::join!(
                 async {
-                    let data = match &self.movie {
-                        Some(cine) => cine.clone(),
-                        None => self.cine(id.id, id.kind()).await,
-                    };
+                    let data = self.cine(id.id, id.kind()).await;
                     let cine = &data["meta"];
+                    self.secondary_tmdb.store(
+                        name(&cine["name"]).is_some() && runtime(&cine["runtime"]).is_some(),
+                        Ordering::Relaxed,
+                    );
+                    if let Some(value) = self.seed(id, cine) {
+                        let _ = seed.send(value);
+                    } else {
+                        drop(seed);
+                    }
                     let ((tm, season), (tv, exact)) = tokio::join!(
                         self.tm_parts(id, cine),
                         self.tv_parts(id, cine, cine_episode(cine, id))

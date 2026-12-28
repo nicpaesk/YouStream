@@ -7,7 +7,7 @@ use crate::{
 };
 use chrono::{Timelike, Utc};
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{sync::atomic::Ordering, time::Duration};
 
 const YOUTUBE: &str = "https://www.googleapis.com/youtube/v3";
 const PARTS: &str = "snippet,contentDetails,statistics,status,liveStreamingDetails,player";
@@ -36,6 +36,7 @@ fn classify(status: u16, error: &Value) -> &'static str {
 
 impl App {
     async fn yt(&self, key: &str, path: &str, params: Value, check: bool) -> Upstream<Value> {
+        let generation = self.store.generation.load(Ordering::Acquire);
         let user = digest(key);
         if !check && let Some(entry) = self.store.peek("cooldown", &user).await {
             return Err(if entry.data.as_str() == Some("rate") {
@@ -66,7 +67,9 @@ impl App {
             } else {
                 3600.min(DAY - local.num_seconds_from_midnight() as u64)
             };
-            self.store.put("cooldown", &user, json!(kind), delay).await;
+            self.store
+                .put(generation, "cooldown", &user, json!(kind), delay)
+                .await;
         }
         Err(kind)
     }
@@ -107,7 +110,10 @@ impl App {
         if !matches!(kind, "channel" | "playlist") || key.is_empty() {
             return Ok(json!({"error":"Choose a source and enter a YouTube key."}));
         }
-        let parsed = self.rules.run("parseSource", json!({"kind":kind,"input":text(input,"input").chars().take(500).collect::<String>()})).await?;
+        let parsed = crate::config::run(
+            "parseSource",
+            &json!({"kind":kind,"input":text(input,"input").chars().take(500).collect::<String>()}),
+        )?;
         if !parsed["error"].is_null() {
             return Ok(parsed);
         }
@@ -129,13 +135,10 @@ impl App {
             }
         };
         let v = &res["items"][0];
-        let entry = self
-            .rules
-            .run(
-                "source",
-                json!({(kind):v["id"],"name":v["snippet"]["title"]}),
-            )
-            .await?;
+        let entry = crate::config::run(
+            "source",
+            &json!({(kind):v["id"],"name":v["snippet"]["title"]}),
+        )?;
         if entry.is_null() {
             return Ok(json!({"error":"No public source found at that link."}));
         }
@@ -161,11 +164,7 @@ impl App {
                 ordered.map(crate::candidates::parse).collect(),
             ));
         }
-        let ordered: Vec<_> = ordered.collect();
-        self.rules
-            .run("videos", json!({"details":ordered}))
-            .await
-            .map_err(|_| "unavailable")
+        Ok(Value::Array(ordered.map(crate::items::parse).collect()))
     }
     pub async fn page(
         &self,
@@ -195,10 +194,7 @@ impl App {
         let body = self.yt(key, path, params, false).await?;
         let items = list(&body["items"]);
         let videos = if path == "videos" {
-            self.rules
-                .run("videos", json!({"details":items}))
-                .await
-                .map_err(|_| "unavailable")?
+            Value::Array(items.iter().map(crate::items::parse).collect())
         } else {
             let field = if path == "search" {
                 "id"
@@ -220,37 +216,65 @@ impl App {
         if channels.is_empty() {
             return json!({});
         }
-        let joined = channels.join(",");
-        let cache_id = format!("{}:{joined}", digest(key));
-        let result = self
-            .store
-            .get("channel", &cache_id, self.cfg.search, async {
-                let data = self
-                    .yt(
-                        key,
-                        "channels",
-                        json!({"part":"statistics","id":joined,"maxResults":"50",
-                "fields":"items(id,statistics(hiddenSubscriberCount,subscriberCount))"}),
-                        false,
-                    )
-                    .await?;
-                let mut stats = json!({});
-                for c in list(&data["items"]) {
-                    let s = &c["statistics"];
-                    if s["hiddenSubscriberCount"] != true
-                        && let Some(n) = number(&s["subscriberCount"])
-                    {
-                        stats[text(c, "id")] = json!(n);
-                    }
+        let generation = self.store.generation.load(Ordering::Acquire);
+        let user = digest(key);
+        let mut stats = json!({});
+        // Channel counts only refine the resolution estimate. Reuse an ID
+        // across differing result sets, and batch all remaining IDs once.
+        let fetch = async {
+            let gate = self
+                .channel_fetch
+                .get_with(user.clone(), async { Default::default() })
+                .await;
+            let _guard = gate.lock().await;
+            let mut missing = Vec::new();
+            for id in channels {
+                if let Some(entry) = self.store.peek("channel", &format!("{user}:{id}")).await {
+                    stats[id] = entry.data.as_ref().clone();
+                } else {
+                    missing.push(id)
                 }
-                Ok(stats)
-            })
-            .await;
-        result
-            .map(|(e, _)| e.data.as_ref().clone())
-            .unwrap_or_else(|_| json!({}))
+            }
+            if missing.is_empty() {
+                return;
+            }
+            let Ok(data) = self
+                .yt(
+                    key,
+                    "channels",
+                    json!({"part":"statistics","id":missing.join(","),"maxResults":"50",
+                "fields":"items(id,statistics(hiddenSubscriberCount,subscriberCount))"}),
+                    false,
+                )
+                .await
+            else {
+                return;
+            };
+            for c in list(&data["items"]) {
+                let s = &c["statistics"];
+                if s["hiddenSubscriberCount"] != true
+                    && let Some(n) = number(&s["subscriberCount"])
+                {
+                    stats[text(c, "id")] = json!(n);
+                }
+            }
+            for id in missing {
+                self.store
+                    .put(
+                        generation,
+                        "channel",
+                        &format!("{user}:{id}"),
+                        stats[id].clone(),
+                        DAY.min(self.cfg.search),
+                    )
+                    .await;
+            }
+        };
+        let _ = tokio::time::timeout(Duration::from_millis(750), fetch).await;
+        stats
     }
     pub async fn dislikes(&self, id: &str) -> Value {
+        let generation = self.store.generation.load(Ordering::Acquire);
         let result = self
             .store
             .get("dislikes", id, self.cfg.search, async {
@@ -267,7 +291,9 @@ impl App {
                     Ok((s, v)) if s.is_success() => Ok(json!(v["dislikes"].as_u64())),
                     Ok((s, _)) if matches!(s.as_u16(), 400 | 404) => Ok(Value::Null),
                     _ => {
-                        self.store.put("dislikes", "paused", json!(true), 60).await;
+                        self.store
+                            .put(generation, "dislikes", "paused", json!(true), 60)
+                            .await;
                         Err("unavailable")
                     }
                 }

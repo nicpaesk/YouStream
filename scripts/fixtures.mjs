@@ -154,8 +154,10 @@ export async function setup(delay = 0) {
   const mock = createServer(async (req, res) => {
     const u = new URL(req.url, "http://127.0.0.1");
     calls.push(u);
+    if (flags.beforeReply) await flags.beforeReply(u);
     if (delay) await sleep(delay);
     let response = provider(u);
+    if (flags.transform) response = flags.transform(u, response);
     if (flags.alternateRuntime && u.pathname.endsWith("/3/movie/98")) response.runtime = 15;
     if (flags.quota && u.pathname.endsWith("/search")) {
       res.statusCode = 403;

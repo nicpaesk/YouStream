@@ -1,0 +1,477 @@
+{
+  "trials": 15,
+  "delayMs": 40,
+  "requests": 200,
+  "group": 8,
+  "defaultProfile": {
+    "node": {
+      "latencyMs": {
+        "coldMovie": {
+          "n": 15,
+          "median": 135.324,
+          "p95": 153.822
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 172.519,
+          "p95": 195.021
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 163.857,
+          "p95": 185.423
+        },
+        "warmMovie": {
+          "n": 200,
+          "median": 4.336,
+          "p95": 6.054
+        },
+        "warmBurst": {
+          "n": 25,
+          "median": 29.923,
+          "p95": 32.856
+        },
+        "restartMovie": {
+          "n": 1,
+          "median": 32.008,
+          "p95": 32.008
+        },
+        "providerOnlyMovie": {
+          "n": 200,
+          "median": 4.697,
+          "p95": 8.316
+        }
+      },
+      "providerCalls": {
+        "coldMovie": {
+          "n": 15,
+          "median": 3,
+          "p95": 3
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 5,
+          "p95": 5
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 10,
+          "p95": 10
+        }
+      },
+      "youTubeSearchCalls": {
+        "coldMovie": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        }
+      },
+      "restartCalls": 0,
+      "rssMiB": 121.3
+    },
+    "prior": {
+      "latencyMs": {
+        "coldMovie": {
+          "n": 15,
+          "median": 138.713,
+          "p95": 145.633
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 175.067,
+          "p95": 181.021
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 140.351,
+          "p95": 157.478
+        },
+        "warmMovie": {
+          "n": 200,
+          "median": 0.426,
+          "p95": 0.92
+        },
+        "warmBurst": {
+          "n": 25,
+          "median": 4.758,
+          "p95": 6.255
+        },
+        "restartMovie": {
+          "n": 1,
+          "median": 14.54,
+          "p95": 14.54
+        },
+        "providerOnlyMovie": {
+          "n": 200,
+          "median": 8.508,
+          "p95": 11.774
+        }
+      },
+      "providerCalls": {
+        "coldMovie": {
+          "n": 15,
+          "median": 3,
+          "p95": 3
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 5,
+          "p95": 5
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 3,
+          "p95": 3
+        }
+      },
+      "youTubeSearchCalls": {
+        "coldMovie": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        }
+      },
+      "restartCalls": 0,
+      "rssMiB": 32
+    },
+    "native": {
+      "latencyMs": {
+        "coldMovie": {
+          "n": 15,
+          "median": 129.165,
+          "p95": 166.817
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 125.705,
+          "p95": 130.416
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 131.189,
+          "p95": 180.844
+        },
+        "warmMovie": {
+          "n": 200,
+          "median": 0.505,
+          "p95": 1.168
+        },
+        "warmBurst": {
+          "n": 25,
+          "median": 2.13,
+          "p95": 3.965
+        },
+        "restartMovie": {
+          "n": 1,
+          "median": 2.419,
+          "p95": 2.419
+        },
+        "providerOnlyMovie": {
+          "n": 200,
+          "median": 1.553,
+          "p95": 3.195
+        }
+      },
+      "providerCalls": {
+        "coldMovie": {
+          "n": 15,
+          "median": 3,
+          "p95": 3
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 5,
+          "p95": 5
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 3,
+          "p95": 3
+        }
+      },
+      "youTubeSearchCalls": {
+        "coldMovie": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        }
+      },
+      "restartCalls": 0,
+      "rssMiB": 20.9
+    }
+  },
+  "tmdbProfile": {
+    "node": {
+      "latencyMs": {
+        "coldMovie": {
+          "n": 15,
+          "median": 174.954,
+          "p95": 188.809
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 214.124,
+          "p95": 288.341
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 203.204,
+          "p95": 253.727
+        },
+        "warmMovie": {
+          "n": 200,
+          "median": 5.576,
+          "p95": 10.624
+        },
+        "warmBurst": {
+          "n": 25,
+          "median": 37.95,
+          "p95": 46.659
+        },
+        "restartMovie": {
+          "n": 1,
+          "median": 26.27,
+          "p95": 26.27
+        },
+        "providerOnlyMovie": {
+          "n": 200,
+          "median": 5.465,
+          "p95": 9.091
+        }
+      },
+      "providerCalls": {
+        "coldMovie": {
+          "n": 15,
+          "median": 4,
+          "p95": 4
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 7,
+          "p95": 7
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 18,
+          "p95": 18
+        }
+      },
+      "youTubeSearchCalls": {
+        "coldMovie": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        }
+      },
+      "restartCalls": 0,
+      "rssMiB": 151.3
+    },
+    "prior": {
+      "latencyMs": {
+        "coldMovie": {
+          "n": 15,
+          "median": 143,
+          "p95": 181.344
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 179.254,
+          "p95": 204.938
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 143.389,
+          "p95": 169.996
+        },
+        "warmMovie": {
+          "n": 200,
+          "median": 0.619,
+          "p95": 1.279
+        },
+        "warmBurst": {
+          "n": 25,
+          "median": 3.69,
+          "p95": 4.999
+        },
+        "restartMovie": {
+          "n": 1,
+          "median": 16.273,
+          "p95": 16.273
+        },
+        "providerOnlyMovie": {
+          "n": 200,
+          "median": 14.811,
+          "p95": 25.162
+        }
+      },
+      "providerCalls": {
+        "coldMovie": {
+          "n": 15,
+          "median": 4,
+          "p95": 4
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 7,
+          "p95": 7
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 4,
+          "p95": 4
+        }
+      },
+      "youTubeSearchCalls": {
+        "coldMovie": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        }
+      },
+      "restartCalls": 0,
+      "rssMiB": 42.7
+    },
+    "native": {
+      "latencyMs": {
+        "coldMovie": {
+          "n": 15,
+          "median": 128.751,
+          "p95": 154.607
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 125.625,
+          "p95": 178.711
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 129.593,
+          "p95": 133.73
+        },
+        "warmMovie": {
+          "n": 200,
+          "median": 0.583,
+          "p95": 2.905
+        },
+        "warmBurst": {
+          "n": 25,
+          "median": 4.946,
+          "p95": 20.308
+        },
+        "restartMovie": {
+          "n": 1,
+          "median": 4.094,
+          "p95": 4.094
+        },
+        "providerOnlyMovie": {
+          "n": 200,
+          "median": 2.187,
+          "p95": 5.496
+        }
+      },
+      "providerCalls": {
+        "coldMovie": {
+          "n": 15,
+          "median": 4,
+          "p95": 4
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 7,
+          "p95": 7
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 4,
+          "p95": 4
+        }
+      },
+      "youTubeSearchCalls": {
+        "coldMovie": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        },
+        "coldEpisode": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        },
+        "coldBurst": {
+          "n": 15,
+          "median": 1,
+          "p95": 1
+        }
+      },
+      "restartCalls": 0,
+      "rssMiB": 21
+    }
+  },
+  "expiredNativeMovie": {
+    "delayMs": 40,
+    "searchTtlSeconds": 1,
+    "searchesPerProfilePerTrial": 1,
+    "latencyMs": {
+      "wait": {
+        "n": 15,
+        "median": 91.249,
+        "p95": 155.164
+      },
+      "background": {
+        "n": 15,
+        "median": 3.967,
+        "p95": 15.59
+      }
+    }
+  }
+}

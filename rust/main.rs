@@ -1,14 +1,19 @@
 mod addon;
 mod cache;
 mod candidates;
+mod config;
 mod datasets;
 mod db;
 mod http;
+mod items;
+mod matching;
 mod metadata;
+mod native;
 mod profiles;
-mod rules;
 mod settings;
+mod streams;
 mod web;
+mod writer;
 mod youtube;
 
 #[global_allocator]
@@ -53,11 +58,15 @@ struct App {
     cfg: settings::Settings,
     db: db::Db,
     client: reqwest::Client,
-    rules: rules::Rules,
+
     store: cache::Store,
     datasets: datasets::Datasets,
     tv_token: metadata::TvToken,
     upstream: Semaphore,
+    refreshes: parking_lot::Mutex<std::collections::HashSet<String>>,
+    policy: String,
+    timings: metadata::Timings,
+    channel_fetch: Cache<String, Arc<tokio::sync::Mutex<()>>>,
     password_slots: Arc<Semaphore>,
     limits: profiles::Limits,
     answers: Cache<String, addon::Answer>,
@@ -75,13 +84,14 @@ impl App {
             .max_capacity((cfg.memory / 4).max(1 << 20))
             .expire_after(cache::Expires)
             .build();
+        let policy = cfg.policy();
         Ok(Self {
             cfg,
             db,
             store,
             answers,
             client: http::client()?,
-            rules: rules::Rules::new()?,
+
             configs: Cache::builder()
                 .max_capacity(64)
                 .time_to_live(Duration::from_secs(60))
@@ -89,6 +99,10 @@ impl App {
             datasets: Default::default(),
             tv_token: Default::default(),
             upstream: Semaphore::new(12),
+            refreshes: Default::default(),
+            policy,
+            timings: Default::default(),
+            channel_fetch: Cache::new(128),
             password_slots: Arc::new(Semaphore::new(2)),
             limits: Default::default(),
             revision: 0.into(),
@@ -104,12 +118,10 @@ impl App {
         self.answers.invalidate_all();
     }
     async fn normalize(&self, raw: Value) -> Result<Value> {
-        self.rules
-            .run(
-                "settings",
-                json!({"raw":raw,"baseUrl":self.cfg.base,"serverTmdb":!self.cfg.tmdb.is_empty()}),
-            )
-            .await
+        config::run(
+            "settings",
+            &json!({"raw":raw,"baseUrl":self.cfg.base,"serverTmdb":!self.cfg.tmdb.is_empty()}),
+        )
     }
 }
 
@@ -147,6 +159,7 @@ async fn main() -> Result<()> {
     axum::serve(socket, server)
         .with_graceful_shutdown(shutdown())
         .await?;
+    app.store.writer.flush().await;
     Ok(())
 }
 async fn shutdown() {

@@ -31,6 +31,8 @@ pub struct Answer {
     body: Bytes,
     age: u64,
     until: i64,
+    disk: bool,
+    refresh: bool,
 }
 impl Timed for Answer {
     fn until(&self) -> i64 {
@@ -45,6 +47,8 @@ impl Answer {
         Self {
             body: Bytes::from(body.to_string()),
             age,
+            disk: false,
+            refresh: false,
             until: now() + age.min(ttl).min(300) as i64 * 1000,
         }
     }
@@ -67,7 +71,16 @@ impl Answer {
                 ),
                 (
                     header::HeaderName::from_static("x-youstream-cache"),
-                    if hit { "hit" } else { "miss" }.into(),
+                    if self.refresh {
+                        "stale"
+                    } else if hit {
+                        "hit"
+                    } else if self.disk {
+                        "disk"
+                    } else {
+                        "miss"
+                    }
+                    .into(),
                 ),
             ],
             self.body.clone(),
@@ -107,6 +120,10 @@ fn remaining(until: i64) -> u64 {
 }
 
 impl App {
+    fn start_refresh(&self, key: &str) -> bool {
+        let mut jobs = self.refreshes.lock();
+        jobs.len() < 16 && jobs.insert(key.to_owned())
+    }
     pub async fn config(&self, segment: &str) -> ApiResult<Arc<Value>> {
         let key = format!(
             "{}:{}",
@@ -128,7 +145,14 @@ impl App {
                     }
                     raw
                 };
-                Ok(Arc::new(self.normalize(raw).await?))
+                let mut config = self.normalize(raw).await?;
+                config["responseKey"] = json!(digest(format!(
+                    "{}:{}:{}",
+                    digest(segment),
+                    self.policy,
+                    config["settings"]
+                )));
+                Ok(Arc::new(config))
             })
             .await
             .map_err(|e| *e)
@@ -145,7 +169,12 @@ impl App {
         let counts = self
             .subscribers(text(settings, "youtubeKey"), &result["channels"])
             .await;
-        Ok(self.rules.run("streams", json!({"matches":result["matches"],"counts":counts,"title":title,"settings":settings})).await?)
+        Ok(crate::streams::render(
+            &result["matches"],
+            title,
+            settings,
+            &counts,
+        ))
     }
     async fn search_title(
         &self,
@@ -198,18 +227,23 @@ impl App {
         if !enabled {
             return Ok(miss("type switched off"));
         }
-        let mut lookup = self.lookup(settings);
-        let seed = lookup.primary_movie(&id).await;
-        let (resolved, early) = tokio::join!(lookup.resolve(&id, settings), async {
-            let seed = seed?;
+        let lookup = self.lookup(settings);
+        let (sender, seed) = tokio::sync::oneshot::channel();
+        let (resolved, early) = tokio::join!(lookup.resolve(&id, settings, sender), async {
+            let seed = seed.await.ok()?;
+            if seed["isEpisode"] == true {
+                let template = text(settings, "episodeQuery");
+                if ["{absolute}", "{episodeTitle}", "{year}"]
+                    .iter()
+                    .any(|k| template.contains(k))
+                {
+                    return None;
+                }
+            }
             if recent(&seed, self.cfg.recent_days) {
                 return None;
             }
-            let plan = self
-                .rules
-                .run("plan", json!({"settings":settings,"title":seed}))
-                .await
-                .ok()?;
+            let plan = crate::matching::plan(&seed, settings);
             if plan["duration"] != "long" {
                 return None;
             }
@@ -221,10 +255,7 @@ impl App {
         if title.is_null() {
             return Ok(miss("unknown title"));
         }
-        let mut plan = self
-            .rules
-            .run("plan", json!({"settings":settings,"title":title}))
-            .await?;
+        let mut plan = crate::matching::plan(&title, settings);
         let (ttl, result) = match early {
             Some(result) => {
                 // Keep the actual YouTube filter visible in explain, even if a
@@ -234,7 +265,11 @@ impl App {
             }
             None => self.search_title(settings, &title, &plan).await,
         };
-        let mut out = json!({"id":raw,"status":"ok","title":title,"length":plan["length"],"query":plan["query"]});
+        let mut out = if explain {
+            json!({"id":raw,"status":"ok","title":title,"length":plan["length"],"query":plan["query"]})
+        } else {
+            Value::Null
+        };
         let (entry, hit) = match result {
             Ok(data) => data,
             Err(kind) => {
@@ -247,22 +282,14 @@ impl App {
                 return Ok(Answer::new(out, 0, 0));
             }
         };
-        let videos = crate::candidates::select(
-            &self.cfg,
-            &entry.data["videos"],
+        let eval = crate::matching::evaluate(
             &title,
-            &plan["window"],
             settings,
+            &plan["window"],
+            list(&entry.data["videos"]),
             explain,
+            |v| self.cfg.blocked(v),
         );
-        let eval = self
-            .rules
-            .run(
-                "evaluate",
-                json!({"title":title,"window":plan["window"],"settings":settings,
-            "videos":videos,"explain":explain}),
-            )
-            .await?;
         if explain {
             out["cached"] = json!(hit);
             out["matches"] = eval["matches"].clone();
@@ -273,17 +300,84 @@ impl App {
             return Ok(Answer::new(out, 0, 0));
         }
         let streams = self.render_streams(&eval, &title, settings).await?;
-        let age = if !list(&streams).is_empty() && entry.stale.is_none() {
+        let age = if lookup.incomplete() || entry.stale.is_some() {
+            60.min(self.cfg.max_age)
+        } else if !list(&streams).is_empty() {
             self.cfg.max_age
         } else {
             self.cfg.empty_age.min(ttl)
         };
-        Ok(Answer::resource(
-            "streams",
-            streams,
-            age,
-            remaining(entry.until).min(self.cfg.metadata),
-        ))
+        let mut answer = Answer::resource("streams", streams, age, 0);
+        let limit = settings["streamCacheSeconds"].as_u64().unwrap_or(300);
+        let ttl = age.min(limit).min(self.cfg.metadata);
+        if entry.stale.is_none() && !lookup.incomplete() {
+            answer.until = entry
+                .until
+                .min(lookup.valid_until())
+                .min(now() + ttl as i64 * 1000);
+        }
+        Ok(answer)
+    }
+    // Only called after resolving a valid profile or permitted inline config.
+    // The persistent key binds that link to its normalized settings and host policy.
+    async fn stored_stream(&self, config: &Value, id: &str, refresh: bool) -> ApiResult<Answer> {
+        let settings = &config["settings"];
+        if self.cfg.disk == 0 || settings["streamCacheSeconds"] == 0 || self.cfg.max_age == 0 {
+            return self.find(id, settings, false).await;
+        }
+        let key = format!(
+            "{}:{}:{}:{}",
+            text(config, "responseKey"),
+            id,
+            self.datasets.ready(true),
+            self.datasets.ready(false)
+        );
+        let generation = self.store.generation.load(Ordering::Acquire);
+        // A zero empty-list lifetime leaves no tombstone to replace an old
+        // positive response. Wait for fresh results under that policy.
+        let swr = if settings["staleRefresh"] == false || self.cfg.empty_age == 0 {
+            0
+        } else {
+            // A response cannot extend any provider data past its 30-day limit.
+            self.cfg
+                .swr
+                .min((30 * DAY).saturating_sub(self.cfg.search.max(self.cfg.metadata)))
+        };
+        if !refresh && let Some((entry, expires)) = self.store.response(&key).await {
+            let time = now();
+            let stale = entry.until <= time;
+            if entry.until > time || (swr > 0 && expires > time) {
+                let mut body = entry.data.as_ref().clone();
+                if stale {
+                    body["cacheMaxAge"] = json!(0);
+                }
+                return Ok(Answer {
+                    age: body["cacheMaxAge"].as_u64().unwrap_or(0),
+                    body: Bytes::from(body.to_string()),
+                    until: if stale {
+                        expires.min(time + 3000)
+                    } else {
+                        entry.until
+                    },
+                    disk: true,
+                    refresh: stale,
+                });
+            }
+        }
+        let reply = self.find(id, settings, false).await?;
+        if reply.until > now()
+            && generation == self.store.generation.load(Ordering::Acquire)
+            && let Ok(data) = serde_json::from_slice::<Value>(&reply.body)
+        {
+            let grace = if list(&data["streams"]).is_empty() {
+                0
+            } else {
+                swr
+            };
+            self.store
+                .save_response(generation, &key, data, reply.until, grace);
+        }
+        Ok(reply)
     }
     async fn item(
         &self,
@@ -318,13 +412,7 @@ impl App {
         }
         let ttl = remaining(entry.until);
         if let Some((id, typ)) = meta {
-            let value = self
-                .rules
-                .run(
-                    "meta",
-                    json!({"item":item,"dislikes":dislikes,"type":typ,"id":id}),
-                )
-                .await?;
+            let value = crate::items::meta(item, typ, id, Some(&dislikes));
             return Ok(Answer::resource(
                 "meta",
                 value,
@@ -332,9 +420,15 @@ impl App {
                 ttl,
             ));
         }
-        let eval = self.rules.run("item", item.clone()).await?;
+        let matches = json!([{"video":item}]);
+        let eval =
+            json!({"matches":matches,"channels":crate::native::channels(&matches,&Value::Null)});
         let streams = self.render_streams(&eval, &Value::Null, settings).await?;
-        Ok(Answer::resource("streams", streams, self.cfg.max_age, ttl))
+        let mut response = Answer::resource("streams", streams, self.cfg.max_age, ttl);
+        response.until = response
+            .until
+            .min(now() + settings["streamCacheSeconds"].as_i64().unwrap_or(300) * 1000);
+        Ok(response)
     }
     async fn catalog(
         &self,
@@ -351,13 +445,13 @@ impl App {
         if skip >= 250 || !typ.eq_ignore_ascii_case("youtube") {
             return Ok(Answer::empty("metas", 0));
         }
-        let plan = self
-            .rules
-            .run(
-                "catalogPlan",
-                json!({"settings":settings,"id":id,"search":args.get("search")}),
-            )
-            .await?;
+        let settle = settings["searchSettleMs"]
+            .as_u64()
+            .unwrap_or(self.cfg.settle);
+        let plan = crate::config::run(
+            "catalogPlan",
+            &json!({"settings":settings,"id":id,"search":args.get("search")}),
+        )?;
         if plan.is_null() {
             return Ok(Answer::empty("metas", 0));
         }
@@ -371,6 +465,7 @@ impl App {
         let mut before = 0;
         let mut seen = HashSet::new();
         let mut ttl = refresh;
+        let generation = self.store.generation.load(Ordering::Acquire);
         for index in 0..5 {
             let page_id = format!("{user}:{path}:{refresh}:{params}");
             if interactive && index == 0 && skip == 0 {
@@ -379,9 +474,9 @@ impl App {
                     self.typing.insert(user.clone(), q.into());
                     return Ok(Answer::empty("metas", 0));
                 }
-                if self.cfg.settle > 0 && self.store.peek("browse", &page_id).await.is_none() {
+                if settle > 0 && self.store.peek("browse", &page_id).await.is_none() {
                     self.typing.insert(user.clone(), q.into());
-                    tokio::time::sleep(Duration::from_millis(self.cfg.settle)).await;
+                    tokio::time::sleep(Duration::from_millis(settle)).await;
                     if self.typing.get(&user).as_deref() != Some(q) {
                         return Ok(Answer::empty("metas", 0));
                     }
@@ -412,18 +507,18 @@ impl App {
                     self.cfg.search
                 };
                 self.store
-                    .remember("video", &video_id, v, life.min(remaining(entry.until)))
+                    .remember(
+                        generation,
+                        "video",
+                        &video_id,
+                        v,
+                        life.min(remaining(entry.until)),
+                    )
                     .await;
             }
-            let previews = self
-                .rules
-                .run(
-                    "previews",
-                    json!({"videos":videos,"type":typ,"settings":settings,"plan":plan}),
-                )
-                .await?;
-            let items: Vec<_> = list(&previews)
-                .iter()
+            let items: Vec<_> = videos
+                .into_iter()
+                .filter_map(|v| crate::items::preview(v, &plan, settings, typ))
                 .filter(|v| seen.insert(text(v, "id").to_owned()))
                 .collect();
             if skip < before + items.len() {
@@ -442,7 +537,7 @@ impl App {
         }
         Ok(Answer::resource("metas", json!([]), age, ttl))
     }
-    async fn resource(&self, path: &str) -> ApiResult<Answer> {
+    async fn resource(&self, path: &str, refresh: bool) -> ApiResult<Answer> {
         let mut segments = path.trim_start_matches('/').split('/');
         let segment = segments.next().ok_or(NOT_FOUND)?;
         let kind = segments.next().ok_or(NOT_FOUND)?;
@@ -472,7 +567,7 @@ impl App {
         match kind {
             "stream" => match video_id(&id) {
                 Some(v) => self.item(v, settings, None).await,
-                None => self.find(&id, settings, false).await,
+                None => self.stored_stream(&config, &id, refresh).await,
             },
             "explain" => self.find(&id, settings, true).await,
             "meta" if typ.eq_ignore_ascii_case("youtube") => {
@@ -492,16 +587,29 @@ pub async fn handle(
     if path.len() > 128 * 1024 {
         return Err(BAD);
     }
-    let key = format!("{}:{}", app.revision.load(Ordering::Acquire), digest(path));
+    let revision = app.revision.load(Ordering::Acquire);
+    let key = format!("{}:{}", revision, digest(path));
     let mut hot = true;
     let reply = app
         .answers
-        .try_get_with(key, async {
+        .try_get_with(key.clone(), async {
             hot = false;
-            app.resource(path).await
+            app.resource(path, false).await
         })
         .await
         .map_err(|e| *e)?;
+    if !hot && reply.refresh && app.start_refresh(&key) {
+        let path = path.to_owned();
+        tokio::spawn(async move {
+            if let Ok(fresh) = app.resource(&path, true).await
+                && fresh.until > now()
+                && revision == app.revision.load(Ordering::Acquire)
+            {
+                app.answers.insert(key.clone(), fresh).await;
+            }
+            app.refreshes.lock().remove(&key);
+        });
+    }
     Ok(reply.render(hot))
 }
 #[cfg(test)]

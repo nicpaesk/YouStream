@@ -11,7 +11,7 @@ pub fn client() -> anyhow::Result<Client> {
         .pool_max_idle_per_host(6)
         .tcp_nodelay(true)
         .gzip(true)
-        .user_agent("YouStream/0.18 (+https://github.com/nicpaesk/YouStream)");
+        .user_agent("YouStream/0.19 (+https://github.com/nicpaesk/YouStream)");
     #[cfg(feature = "loopback-fixtures")]
     let builder = builder.redirect(Policy::none());
     #[cfg(not(feature = "loopback-fixtures"))]

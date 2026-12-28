@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  verify-and-package:
+  checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -21,26 +21,44 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - name: Install build dependencies on the runner
+      - name: Native tests and lint
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo clippy --locked --all-targets --features loopback-fixtures -- -D warnings
+          cargo test --locked
+      - name: Reference server and site tests
+        run: |
+          npm ci
+          node scripts/bundle.cjs
+          git diff --exit-code -- rust/assets
+          npm run test:coverage -- --runInBand
+  verify-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build native Linux fixture without npm
         run: |
           sudo apt-get update
           sudo apt-get install -y musl-tools
-          rustup toolchain install stable --profile minimal --component rustfmt,clippy --target x86_64-unknown-linux-musl
+          rustup toolchain install stable --profile minimal --target x86_64-unknown-linux-musl
           rustup default stable
-          npm ci
-      - name: Check both runtimes
-        run: |
-          cargo fmt --check
-          cargo clippy --locked --release --all-targets -- -D warnings
-          cargo clippy --locked --release --all-targets --features loopback-fixtures -- -D warnings
-          cargo test --locked --release
-          npm run test:coverage -- --runInBand
-      - name: Test the static build with synthetic providers and Node profiles
-        run: |
           cargo build --locked --release --target x86_64-unknown-linux-musl --features loopback-fixtures
+          mkdir -p target/release
           cp target/x86_64-unknown-linux-musl/release/youstream target/release/youstream-fixtures
-          node --test scripts/verify-rust.mjs
-          TRIALS=1 REQUESTS=8 node scripts/bench-rust.mjs
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Test the static build with synthetic providers, browser forms and Node profiles
+        run: |
+          npm ci
+          node --test scripts/verify-rust.mjs scripts/ui-rust.mjs
+          TRIALS=1 REQUESTS=8 node scripts/compare-rust.mjs
       - name: Build and verify the production binary
         run: |
           cargo build --locked --release --target x86_64-unknown-linux-musl

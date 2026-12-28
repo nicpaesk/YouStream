@@ -325,6 +325,7 @@ module.exports = {
   LEGACY_PREFIX,
   CHANNEL_TYPE,
   CATEGORIES,
+  ACRONYMS, GENERIC_TAGS,
   itemId,
   videoIdOf,
   isItemType,
