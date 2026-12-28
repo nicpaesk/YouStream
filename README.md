@@ -1,5 +1,10 @@
 # YouStream — YouTube as a stream source for Stremio and Nuvio
 
+**Self-hosting on Whatbox?** Follow the [Rust installation guide](WHATBOX.md).
+The static Linux x86-64 build runs in your home directory without root,
+Docker, Podman, Node.js or a separate database. Use your own YouTube Data
+API v3 key. The original Node.js server remains available in this checkout.
+
 YouStream is a stream addon. When you open a film or an episode in Stremio or
 Nuvio, it finds that film or episode **in full** on YouTube and offers it as a
 stream. It plays in the app's own player, or opens in the YouTube app if you
@@ -25,6 +30,39 @@ ways, and saveable to your library (see
 
 It only ever returns YouTube video ids and YouTube links. Nothing is
 downloaded, proxied or re-hosted.
+
+## Rust server for Whatbox
+
+Rust handles HTTP, provider lookups, candidate filtering, encrypted SQLite
+storage, profiles and response caching. The binary embeds QuickJS for the
+shared matching rules, templates and configuration UI. Identical concurrent
+requests share work. Where Cinemeta already identifies an older film,
+YouTube and TMDB can run in parallel. To include shorter alternate cuts
+when the metadata disagrees, set `PARALLEL_MOVIE_SEARCH=false`.
+
+The [local benchmark](scripts/bench-rust.mjs) measured these median
+end-to-end times on the same host with the original Node server at
+[`5dd3884`](https://github.com/nicpaesk/YouStream/commit/5dd3884c4c54f581215322c8213bf0b59d3c521e)
+and the Rust musl build.
+
+| Request | Node.js | Rust |
+|---|---:|---:|
+| Uncached movie | 179.72 ms | 144.13 ms |
+| Uncached episode | 217.67 ms | 178.98 ms |
+| 8 simultaneous requests for the same uncached movie | 219.66 ms | 147.94 ms |
+| Cached movie | 5.67 ms | 0.84 ms |
+| 8 simultaneous requests for the same cached movie | 44.73 ms | 3.17 ms |
+
+Both servers used encrypted profiles and SQLite. Loopback providers added
+40 ms per call. The test used 15 trials per uncached case, 200 cached
+requests and 25 cached groups of eight. Each group time includes all eight
+responses. The final uncached group made 18 provider calls on Node and
+4 on Rust. The process memory samples after the test were 154 and 39.7 MiB
+respectively. These are synthetic results. Live network latency, API
+quotas, enabled indexes and server load affect performance.
+
+Use the [Whatbox guide](WHATBOX.md#performance-and-privacy) for Rust
+settings. Hosting and cache instructions below describe the Node.js server.
 
 ---
 
@@ -54,8 +92,9 @@ tt…:1:3                                         the id the app asks about
 5. **Judge every result**, rank what is left, and turn the best into stream
    rows.
 
-Searches and metadata are cached, shared by everyone on the server, in memory,
-Redis, files or the database (see [Caching](#caching)).
+The Node server shares cached searches and metadata in memory, Redis,
+files or the database (see [Caching](#caching)). Rust keeps YouTube
+searches separate by API key in memory and encrypted SQLite.
 
 ## What counts as a match
 
@@ -621,9 +660,8 @@ playlist or Trending row is 1 or 2 units. A stream list can cost 1 more, for
 the subscriber counts the resolution estimate needs, once a day per channel.
 For films and episodes YouStream spends **one search per title looked up**:
 
-- Results are cached and **shared by everyone on the server** (see
-  [Caching](#caching)). The same query returns the same videos whoever asks,
-  so a second reader opening the same episode costs nobody anything.
+- The Node server [shares cached results](#caching) across readers. Rust
+  reuses YouTube searches for readers with the same API key.
 - Concurrent identical lookups share one request.
 - A key that reports its quota spent is not asked again until the quota
   resets at midnight Pacific time, or for an hour, whichever comes first.
@@ -943,6 +981,9 @@ CI checks the fixtures out when the repository has a `FIXTURES_TOKEN` secret
 suites and marks the run with a warning that says so.
 
 ## Caching
+
+For Rust, see [Performance and privacy](WHATBOX.md#performance-and-privacy).
+The rest of this section describes the Node.js cache.
 
 Only what upstream services said is cached, never a verdict: each YouTube
 search with its enrichment, and each metadata service's answer. Matching runs

@@ -503,14 +503,33 @@ function yearVerdict(videoTitle, year, uploadYear, names) {
  * "trailer" cannot exclude every episode of Trailer Park Boys. A plain
  * plural counts too, so "review" also catches "reviews".
  */
-function excludedWord(videoTitle, words, names) {
-  const folded = names.map(fold);
+function compileExclusions(words, foldedNames) {
+  const tests = [];
   for (const word of words) {
     const w = fold(word);
-    if (!w || folded.some((n) => hasPhrase(n, w) || hasPhrase(n, `${w}s`))) continue;
-    if (hasPhrase(videoTitle, w) || hasPhrase(videoTitle, `${w}s`)) return word;
+    if (!w || foldedNames.some((n) => hasPhrase(n, w) || hasPhrase(n, `${w}s`))) continue;
+    tests.push([word, ` ${w} `, ` ${w}s `]);
   }
-  return null;
+  return (text) => {
+    const padded = ` ${text} `;
+    for (const [word, singular, plural] of tests) {
+      if (padded.includes(singular) || padded.includes(plural)) return word;
+    }
+    return null;
+  };
+}
+
+function excludedWord(videoTitle, words, names) {
+  return compileExclusions(words, names.map(fold))(videoTitle);
+}
+
+// One set of predicates per search, shared by every candidate in the batch.
+function prepareExclusions(title, settings) {
+  const names = [title.title, ...title.aliases, title.episodeTitle || ""].map(fold);
+  return {
+    title: compileExclusions(settings.exclude, names),
+    description: compileExclusions(settings.excludeDescription, names)
+  };
 }
 
 // --- Air date ------------------------------------------------------------
@@ -689,7 +708,7 @@ function regionBlocked(video, region) {
  * Every match must also carry independent evidence that it is this title
  * (see corroboration).
  */
-function evaluate(video, title, window, settings) {
+function evaluate(video, title, window, settings, exclusions) {
   const base = { video };
   const fail = (reason) => ({ ...base, ok: false, reason });
 
@@ -706,11 +725,11 @@ function evaluate(video, title, window, settings) {
   if (video.views !== null && video.views < settings.minViews) return fail("too few views");
 
   const names = [title.title, ...title.aliases];
-  const ownWords = [...names, title.episodeTitle || ""];
+  const checks = exclusions || prepareExclusions(title, settings);
   const foldedTitle = fold(video.title);
-  const excluded = excludedWord(foldedTitle, settings.exclude, ownWords);
+  const excluded = checks.title(foldedTitle);
   if (excluded) return fail(`says "${excluded}"`);
-  const excludedInDescription = excludedWord(fold(video.description || ""), settings.excludeDescription, ownWords);
+  const excludedInDescription = checks.description(fold(video.description || ""));
   if (excludedInDescription) return fail(`description says "${excludedInDescription}"`);
 
   // A show's own channel need not name it in every title: Good Mythical
@@ -838,6 +857,7 @@ module.exports = {
   isSequel,
   yearVerdict,
   excludedWord,
+  prepareExclusions,
   episodeVerdict,
   daysAfterAiring,
   ownChannel,

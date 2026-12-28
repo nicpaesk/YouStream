@@ -154,3 +154,10 @@ describe("the page as an app", () => {
     ]);
   });
 });
+
+test("closed registration opens sign-in without offering a new profile", () => {
+  const html = page(null, { profile: { enabled: true, registrationClosed: true } });
+  expect(html).toContain('id="signin-card" open');
+  expect(html).toContain("This private server accepts existing profiles only.");
+  expect(html).not.toContain("Start a new setup");
+});

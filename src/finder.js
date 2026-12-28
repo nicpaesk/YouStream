@@ -3,9 +3,9 @@ const { resolveTitle } = require("./metadata");
 const { searchVideos } = require("./youtube");
 const { searchMsFor } = require("./cache");
 const { hostConfig } = require("./hostConfig");
-const { durationWindow, searchDuration, evaluate, rankMatches } = require("./matching");
+const { durationWindow, searchDuration, evaluate, prepareExclusions, rankMatches } = require("./matching");
 const { effectiveTmdbKey } = require("./config");
-const { languageName } = require("./regions");
+const { buildQuery } = require("./query");
 
 /**
  * From a stream id to the YouTube videos that are that film or episode:
@@ -14,38 +14,6 @@ const { languageName } = require("./regions");
  *      -> one YouTube search, of the right length        youtube.js
  *      -> every result judged, the matches ranked        matching.js
  */
-
-const pad = (n) => String(n).padStart(2, "0");
-
-/**
- * The search text, from the reader's template. Placeholders:
- *
- *   {title} {year} {season} {episode} {s00e00} {episodeTitle} {absolute}
- *   {language}  the reader's audio language by name ("Hindi"), or nothing
- *
- * A placeholder with nothing to fill it is dropped, along with the space it
- * leaves.
- */
-function buildQuery(title, settings) {
-  const template = title.isEpisode ? settings.episodeQuery : settings.movieQuery;
-  const values = {
-    title: title.title,
-    year: title.year,
-    season: title.season,
-    episode: title.episode,
-    s00e00: title.isEpisode ? `S${pad(title.season)}E${pad(title.episode)}` : null,
-    episodeTitle: title.episodeTitle,
-    absolute: title.absoluteEpisode,
-    language: languageName(settings.audioLanguage)
-  };
-  const query = template
-    .replace(/\{(\w+)\}/g, (whole, name) =>
-      Object.hasOwn(values, name) ? (values[name] === null || values[name] === undefined ? "" : String(values[name])) : whole
-    )
-    .replace(/\s+/g, " ")
-    .trim();
-  return query || title.title;
-}
 
 /**
  * Everything learned on the way, so the stream handler can answer and the
@@ -96,8 +64,9 @@ async function findVideos(rawId, settings) {
     return { status: "search failed", parsed, title, window, query, error: { kind: err.kind, message: err.message } };
   }
 
+  const exclusions = prepareExclusions(title, settings);
   const evaluations = search.videos.map((video) =>
-    isBlocked(video) ? { video, ok: false, reason: "blocked on this server" } : evaluate(video, title, window, settings)
+    isBlocked(video) ? { video, ok: false, reason: "blocked on this server" } : evaluate(video, title, window, settings, exclusions)
   );
   const matches = rankMatches(evaluations).slice(0, settings.maxResults);
   const result = { status: "ok", parsed, title, window, query, cached: search.cached, evaluations, matches };

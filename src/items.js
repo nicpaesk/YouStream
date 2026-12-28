@@ -1,4 +1,4 @@
-const { toVideo } = require("./youtube");
+const { toVideo } = require("./video");
 const { formatCount } = require("./text");
 const { WATCH_URL } = require("./playback");
 

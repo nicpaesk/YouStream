@@ -45,3 +45,8 @@ test("the privacy policy says what the dislike estimate sends, and to whom", () 
   const html = renderTermsPage({ contact: "a@b.c", credits: [] });
   expect(html).toContain('<a href="https://returnyoutubedislike.com" target="_blank" rel="noopener">Return YouTube Dislike</a>, with nothing but the video\'s id');
 });
+
+test("a private server explains how each key's search results are kept", () => {
+  const page = renderTermsPage({ contact: "a@b.c", credits: [], privateCache: true });
+  expect(page).toContain("The encrypted cache keeps results separate for each YouTube API key");
+});

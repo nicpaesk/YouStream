@@ -256,7 +256,7 @@ function signInCard(p, mode) {
         <span><strong>Stay signed in on this device</strong><em>${remember}</em></span></label>
       <button type="submit" class="submit" id="signin-btn">Sign in</button>
       <div class="msg" id="signin-msg" role="alert" hidden></div>
-      <div class="hint">Your profile ID is in your install link, after the address and before the dot: you can paste the whole link. A password cannot be reset, as it is what unlocks your settings. If yours is lost, <a href="/configure">start a new setup</a> and install its link in place of the old one.</div>
+      <div class="hint">Your profile ID is in your install link, after the address and before the dot: you can paste the whole link. A password cannot be reset, as it is what unlocks your settings. ${p.registrationClosed ? "Keep your password safe." : 'If yours is lost, <a href="/configure">start a new setup</a> and install its link in place of the old one.'}</div>
     </form>
   </details>`;
 }
@@ -905,7 +905,7 @@ function renderConfigurePage({ baseUrl, existing, serverTmdb = false, credits = 
   const p = { ...NO_PROFILES, ...profile };
   // profile: signed in, editing it. signin: opened from a profile's install
   // link by someone not signed in to it. new: everything else.
-  const mode = p.signedIn ? "profile" : p.signInId ? "signin" : "new";
+  const mode = p.signedIn ? "profile" : p.signInId || p.registrationClosed ? "signin" : "new";
   // Whether a profile can be made or signed in to right now.
   const usable = p.enabled && !p.unavailable;
   const submitLabel = mode === "profile" ? "Save changes" : usable ? "Create profile and get install link" : "Generate install link";
@@ -957,7 +957,9 @@ ${
   <header class="hero"><img src="/logo.png" alt="" /><div><h1>${ADDON_NAME}</h1><p>${escapeHtml(DESCRIPTION)}</p></div></header>
   ${banners}
   ${signInCard(p, mode)}
-  <p class="hint">Not your profile, or starting over? <a href="/configure">Start a new setup</a>.</p>
+  ${p.registrationClosed
+    ? '<p class="hint">This private server accepts existing profiles only.</p>'
+    : '<p class="hint">Not your profile, or starting over? <a href="/configure">Start a new setup</a>.</p>'}
   ${about(credits)}
 </div>
 `

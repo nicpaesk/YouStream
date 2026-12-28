@@ -7,3 +7,6 @@ coverage/
 
 # Real-data test fixtures: the private youstream-fixtures repository
 test/fixtures/private/
+
+/target/
+/data/
